@@ -671,11 +671,13 @@ export const removeClientIdentity = async (
   client,
   clientEd25519PublicKeyB64
 ) => {
+  // Rotate first: if it fails, nothing is removed and the caller can retry.
+  // Removing first would leave the old code valid and skip the session close.
+  await rotatePairingSecret(client)
   const remaining = (await getPairedClients(client)).filter(
     (entry) => entry.publicKey !== clientEd25519PublicKeyB64
   )
   await persistPairedClients(client, remaining)
-  await rotatePairingSecret(client)
   persistCachedClientIdentityPublicKeys(
     getCachedClientIdentityPublicKeys().filter(
       (key) => key !== clientEd25519PublicKeyB64

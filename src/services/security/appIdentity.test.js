@@ -638,6 +638,31 @@ describe('appIdentity', () => {
       )
     })
 
+    it('removes nothing when the new pairing code cannot be stored', async () => {
+      clientKeys.write(['chromePub', 'firefoxPub'])
+      mockClient.encryptionGet.mockResolvedValue(
+        JSON.stringify({
+          clients: [
+            { publicKey: 'chromePub', pairingState: PAIRING_STATES.CONFIRMED },
+            { publicKey: 'firefoxPub', pairingState: PAIRING_STATES.CONFIRMED }
+          ]
+        })
+      )
+      mockClient.encryptionAdd.mockImplementation(async (key) => {
+        if (key === 'nm.identity.pairingSecret') throw new Error('disk full')
+      })
+
+      await expect(
+        removeClientIdentity(mockClient, 'firefoxPub')
+      ).rejects.toThrow('PairingSecretPersistenceFailed')
+
+      expect(mockClient.encryptionAdd).not.toHaveBeenCalledWith(
+        'nm.client.data',
+        expect.anything()
+      )
+      expect(clientKeys.read()).toEqual(['chromePub', 'firefoxPub'])
+    })
+
     it('drops one paired client and leaves the other confirmed', async () => {
       clientKeys.write(['chromePub', 'firefoxPub'])
       mockClient.encryptionGet.mockResolvedValue(
