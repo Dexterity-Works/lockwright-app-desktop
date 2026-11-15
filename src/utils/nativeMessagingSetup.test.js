@@ -86,7 +86,24 @@ describe('getNativeHostExecutableInfo', () => {
 })
 
 describe('generateNativeHostExecutable', () => {
-  beforeEach(resetMocks)
+  const savedEnv = {
+    APPIMAGE: process.env.APPIMAGE,
+    APPDIR: process.env.APPDIR
+  }
+
+  beforeEach(() => {
+    resetMocks()
+    // The test runner may itself run inside an AppImage.
+    delete process.env.APPIMAGE
+    delete process.env.APPDIR
+  })
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(savedEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  })
 
   it('should generate executable for macOS', async () => {
     os.platform.mockReturnValue('darwin')
@@ -125,6 +142,20 @@ describe('generateNativeHostExecutable', () => {
     expect(writeCall[1]).toContain('#!/bin/bash')
     expect(writeCall[1]).toContain('ELECTRON_RUN_AS_NODE=1')
     expect(writeCall[1]).toContain(MOCK_EXEC_PATH)
+  })
+
+  it('points a Linux AppImage wrapper at the AppImage file', async () => {
+    os.platform.mockReturnValue('linux')
+    process.env.APPIMAGE = '/home/user/Lockwright.AppImage'
+    process.env.APPDIR = path.dirname(process.execPath)
+    await generateNativeHostExecutable(
+      '/mock/path/lockwright-native-host.sh',
+      MOCK_EXEC_PATH,
+      MOCK_BRIDGE_PATH
+    )
+    const content = fs.writeFile.mock.calls[0][1]
+    expect(content).toContain('"/home/user/Lockwright.AppImage"')
+    expect(content).not.toContain(MOCK_EXEC_PATH)
   })
 
   it('should generate executable for Windows', async () => {
