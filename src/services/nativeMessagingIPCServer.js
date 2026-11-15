@@ -528,10 +528,11 @@ export class NativeMessagingIPCServer {
       this.server = null
     }
 
-    // Clean up socket file
-    await this.socketManager.cleanupSocket()
-
+    // The server is down once close() resolves, whatever the socket cleanup
+    // does, so a later start() builds a fresh one.
     this.isRunning = false
     logger.info('IPC-SERVER', 'Native messaging IPC server stopped')
+
+    await this.socketManager.cleanupSocket()
   }
 }

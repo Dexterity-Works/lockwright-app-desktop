@@ -160,6 +160,14 @@ export const useConnectExtension = () => {
     }
   }
 
+  // After a failure, show what main is doing, not what the click asked for.
+  const syncRunning = async () => {
+    const running = await nativeMessaging()
+      .isRunning()
+      .catch(() => false)
+    setIsBrowserExtensionEnabled(running)
+  }
+
   const toggleBrowserExtension = async (isOn) => {
     if (isOn) {
       setIsExtensionConnectionLoading(true)
@@ -176,7 +184,12 @@ export const useConnectExtension = () => {
         })
     }
 
-    return handleStopNativeMessaging()
+    try {
+      await handleStopNativeMessaging()
+    } catch (error) {
+      setToast({ message: t('Error: ') + error.message })
+      await syncRunning()
+    }
   }
 
   const unpairBrowser = async (publicKey) => {
@@ -191,6 +204,7 @@ export const useConnectExtension = () => {
       if (confirmed.length === 0) await handleStopNativeMessaging()
     } catch (error) {
       setToast({ message: t('Error: ') + error.message })
+      await syncRunning()
     }
   }
 
