@@ -349,4 +349,54 @@ describe('createWorkletSupervisor', () => {
     expect(markers).toContain('WORKLET_EXIT code=-2 signal=null')
     expect(worklet.exitError()).toBeNull()
   })
+
+  it('resolves destroy() only once the worklet has closed', async () => {
+    await worklet.start(spawn)
+    quitting = true
+    let done = false
+    const destroyed = Promise.resolve(worklet.destroy()).then(() => {
+      done = true
+    })
+    await flush()
+    expect(sidecars[0].destroy).toHaveBeenCalled()
+    expect(done).toBe(false)
+
+    sidecars[0].close('SIGTERM', null)
+    await destroyed
+    expect(done).toBe(true)
+  })
+
+  it('kills a worklet that ignores destroy() after the grace period', async () => {
+    await worklet.start(spawn)
+    quitting = true
+    sidecars[0]._process.kill = jest.fn((sig) => sidecars[0].close(sig, null))
+    jest.useFakeTimers()
+    try {
+      const destroyed = worklet.destroy()
+      jest.advanceTimersByTime(10000)
+      await destroyed
+    } finally {
+      jest.useRealTimers()
+    }
+    expect(sidecars[0]._process.kill).toHaveBeenCalledWith('SIGKILL')
+  })
+
+  it('resolves destroy() at once for a worklet that already exited', async () => {
+    await worklet.start(spawn)
+    quitting = true
+    sidecars[0].close('SIGSEGV', null)
+
+    let done = false
+    const destroyed = Promise.resolve(worklet.destroy()).then(() => {
+      done = true
+    })
+    await flush()
+
+    expect(done).toBe(true)
+    await destroyed
+  })
+
+  it('resolves destroy() when no worklet was started', async () => {
+    await expect(worklet.destroy()).resolves.toBeUndefined()
+  })
 })
