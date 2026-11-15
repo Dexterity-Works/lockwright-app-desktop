@@ -610,6 +610,34 @@ describe('appIdentity', () => {
   })
 
   describe('removeClientIdentity', () => {
+    beforeEach(() => {
+      sodium.randombytes_buf = jest.fn((buf) => buf.fill(5))
+    })
+
+    afterEach(() => {
+      delete sodium.randombytes_buf
+    })
+
+    it('replaces the pairing secret, so the removed browser cannot pair again with the old code', async () => {
+      clientKeys.write(['chromePub', 'firefoxPub'])
+      mockClient.encryptionGetStatus.mockResolvedValue({ status: true })
+      mockClient.encryptionGet.mockResolvedValue(
+        JSON.stringify({
+          clients: [
+            { publicKey: 'chromePub', pairingState: PAIRING_STATES.CONFIRMED },
+            { publicKey: 'firefoxPub', pairingState: PAIRING_STATES.CONFIRMED }
+          ]
+        })
+      )
+
+      await removeClientIdentity(mockClient, 'firefoxPub')
+
+      expect(mockClient.encryptionAdd).toHaveBeenCalledWith(
+        'nm.identity.pairingSecret',
+        Buffer.alloc(32, 5).toString('base64')
+      )
+    })
+
     it('drops one paired client and leaves the other confirmed', async () => {
       clientKeys.write(['chromePub', 'firefoxPub'])
       mockClient.encryptionGet.mockResolvedValue(
