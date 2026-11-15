@@ -753,6 +753,8 @@ function registerIPC() {
 
   ipcMain.handle('runtime:restart', async () => {
     logger.info('[MAIN]', 'runtime:restart')
+    // app.exit() skips before-quit, so tear down here.
+    await shutdown()
     if (isMac || isLinux) {
       app.relaunch()
       app.exit(0)
@@ -933,8 +935,10 @@ async function cleanup() {
   try {
     await nativeMessaging.stop()
   } catch (_) {}
+  // The browser's host runs from the AppImage mount, which goes away with us.
+  await killNativeHostProcesses()
   try {
-    worklet.destroy()
+    await worklet.destroy()
   } catch (_) {}
   if (pearRuntime && typeof pearRuntime.close === 'function') {
     try {
@@ -947,7 +951,21 @@ app.on('window-all-closed', async () => {
   app.quit()
 })
 
-app.on('before-quit', async () => {
+let shutdownPromise = null
+let shutdownDone = false
+/** Stop native messaging, the native host, the worklet and pear-runtime, once. */
+function shutdown() {
   quitting = true
-  await cleanup()
+  shutdownPromise ??= cleanup().finally(() => {
+    shutdownDone = true
+  })
+  return shutdownPromise
+}
+
+// Electron does not await before-quit listeners: hold the quit until the
+// worklet has closed, then quit again.
+app.on('before-quit', (event) => {
+  if (shutdownDone) return
+  event.preventDefault()
+  shutdown().then(() => app.quit())
 })

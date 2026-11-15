@@ -19,6 +19,8 @@ const STDERR_TAIL_CHARS = 8192
 // After one, wait this long for a quit before treating it as a crash.
 const SHUTDOWN_SIGNALS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP'])
 const SHUTDOWN_GRACE_MS = 1500
+/** How long destroy() waits for the worklet to close before SIGKILL. */
+const DESTROY_TIMEOUT_MS = 5000
 
 /**
  * @param {object} deps
@@ -46,6 +48,8 @@ function createWorkletSupervisor({
   let spawn = null
   /** @type {object | null} the newest worklet, the one cleanup must kill */
   let sidecar = null
+  /** Resolves once the newest worklet's process has closed. */
+  let sidecarClosed = Promise.resolve()
   /** @type {object | null} */
   let client = null
   /** `code=… signal=…` of the worklet that exited, until a new one connects */
@@ -59,6 +63,10 @@ function createWorkletSupervisor({
   async function connectOnce() {
     const current = spawn()
     sidecar = current
+    const proc = current._process
+    sidecarClosed = proc?.once
+      ? new Promise((resolve) => proc.once('close', resolve))
+      : Promise.resolve()
     let connected = false
     let closed = false
     let closeSignal = null
@@ -191,8 +199,22 @@ function createWorkletSupervisor({
       err.code = 'WORKLET_EXITED'
       return err
     },
-    destroy() {
-      sidecar?.destroy()
+    /** SIGTERM the worklet; resolve once it has closed, SIGKILL after a timeout. */
+    async destroy() {
+      if (!sidecar) return
+      const current = sidecar
+      let timer
+      const killed = new Promise((resolve) => {
+        timer = setTimeout(() => {
+          try {
+            current._process?.kill?.('SIGKILL')
+          } catch {}
+          resolve()
+        }, DESTROY_TIMEOUT_MS)
+      })
+      current.destroy()
+      await Promise.race([sidecarClosed, killed])
+      clearTimeout(timer)
     }
   }
   return api
