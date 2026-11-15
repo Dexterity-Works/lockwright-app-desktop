@@ -17,11 +17,17 @@
  *    passes --no-sandbox. app.commandLine.appendSwitch('no-sandbox') in
  *    main.cjs is too late — Chromium's zygote sandbox decision happens
  *    before Node.js initializes. The wrapper ensures --no-sandbox reaches
- *    Chromium at process start.
+ *    Chromium at process start. Started with --lockwright-native-host, the
+ *    wrapper runs the native messaging bridge instead (see
+ *    electron/nativeHostWrapper.cjs).
  */
 const fs = require('fs')
 const fsp = require('fs/promises')
 const path = require('path')
+
+const {
+  APPIMAGE_NATIVE_HOST_ARG
+} = require('../electron/nativeHostWrapper.cjs')
 
 const ARCH_NAMES = {
   0: 'ia32',
@@ -264,12 +270,28 @@ async function wrapLinuxNoSandbox(context) {
 
   fs.renameSync(realBin, renamedBin)
 
-  const wrapper = [
-    '#!/bin/bash',
-    `exec "$(dirname "$(readlink -f "$0")")/${execName}.bin" --no-sandbox "$@"`,
-    ''
-  ].join('\n')
-
-  fs.writeFileSync(realBin, wrapper, { mode: 0o755 })
+  fs.writeFileSync(realBin, buildLinuxLauncher(execName), { mode: 0o755 })
   console.log(`afterPack: created --no-sandbox wrapper for ${execName}`)
 }
+
+/**
+ * The browser's AppImage native host starts the AppImage with
+ * APPIMAGE_NATIVE_HOST_ARG, so the bridge runs from a live mount. It runs as
+ * Node, which rejects --no-sandbox; AppRun may add that flag in front.
+ * @param {string} execName
+ * @returns {string}
+ */
+function buildLinuxLauncher(execName) {
+  return `#!/bin/bash
+dir="$(dirname "$(readlink -f "$0")")"
+for arg in "$@"; do
+  if [ "$arg" = ${APPIMAGE_NATIVE_HOST_ARG} ]; then
+    export ELECTRON_RUN_AS_NODE=1
+    exec "$dir/${execName}.bin" "$dir/resources/app/dist/native-messaging-bridge.bundle.cjs"
+  fi
+done
+exec "$dir/${execName}.bin" --no-sandbox "$@"
+`
+}
+
+exports.buildLinuxLauncher = buildLinuxLauncher
