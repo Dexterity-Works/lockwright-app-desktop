@@ -661,7 +661,8 @@ export const confirmClientPairing = async (
 }
 
 /**
- * Remove one extension client without resetting desktop identity.
+ * Remove one extension client without resetting desktop identity. The pairing
+ * code rotates, so whoever typed the old one cannot pair again with it.
  * @param {import('lockwright-lib-vault-core').PearpassVaultClient} client
  * @param {string} clientEd25519PublicKeyB64
  * @returns {Promise<{ publicKey: string, pairingState: string, browserName?: string }[]>}
@@ -674,6 +675,7 @@ export const removeClientIdentity = async (
     (entry) => entry.publicKey !== clientEd25519PublicKeyB64
   )
   await persistPairedClients(client, remaining)
+  await rotatePairingSecret(client)
   persistCachedClientIdentityPublicKeys(
     getCachedClientIdentityPublicKeys().filter(
       (key) => key !== clientEd25519PublicKeyB64
