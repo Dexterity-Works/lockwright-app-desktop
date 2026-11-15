@@ -16,7 +16,8 @@ const {
   buildWrapperContent,
   writeWrapperAtomic,
   refreshNativeHostWrapperIfPresent,
-  NATIVE_HOST_PROCESS_PATTERN
+  NATIVE_HOST_PROCESS_PATTERN,
+  currentAppImagePath
 } = require('./nativeHostWrapper.cjs')
 
 const EXEC_PATH = '/mock/electron/Lockwright'
@@ -47,6 +48,26 @@ describe('buildWrapperContent', () => {
     expect(content).toContain('#!/bin/bash')
     expect(content).toContain('ELECTRON_RUN_AS_NODE=1')
     expect(content).toContain(EXEC_PATH)
+  })
+
+  it('starts the host through the AppImage file, not its /tmp mount', () => {
+    const mountExec = '/tmp/.mount_LockwrDeGDe/lockwright-app-desktop.bin'
+    const mountBridge =
+      '/tmp/.mount_LockwrDeGDe/resources/app/dist/native-messaging-bridge.bundle.cjs'
+    const content = buildWrapperContent({
+      platform: 'linux',
+      isFlatpak: false,
+      electronExecPath: mountExec,
+      bridgeScriptPath: mountBridge,
+      appImagePath: '/home/user/Applications/Lockwright.AppImage'
+    })
+    expect(content).toContain('#!/bin/bash')
+    expect(content).toContain(
+      'exec "/home/user/Applications/Lockwright.AppImage" --lockwright-native-host'
+    )
+    expect(content).not.toContain('/tmp/.mount_')
+    // The launcher inside the AppImage sets it; AppRun itself must not run as Node.
+    expect(content).not.toContain('ELECTRON_RUN_AS_NODE')
   })
 
   it('emits a flatpak re-entry wrapper when isFlatpak is true', () => {
@@ -85,6 +106,35 @@ describe('buildWrapperContent', () => {
         bridgeScriptPath: BRIDGE_PATH
       })
     ).toThrow('Unsupported platform: aix')
+  })
+})
+
+describe('currentAppImagePath', () => {
+  const env = {
+    APPIMAGE: '/home/user/Lockwright.AppImage',
+    APPDIR: '/tmp/.mount_LockwrDeGDe'
+  }
+
+  it('returns the AppImage this process runs from', () => {
+    expect(
+      currentAppImagePath(
+        env,
+        '/tmp/.mount_LockwrDeGDe/lockwright-app-desktop.bin'
+      )
+    ).toBe('/home/user/Lockwright.AppImage')
+  })
+
+  it('ignores an APPIMAGE inherited from another AppImage', () => {
+    expect(
+      currentAppImagePath(
+        env,
+        '/home/user/src/node_modules/electron/dist/electron'
+      )
+    ).toBeNull()
+  })
+
+  it('returns null outside an AppImage', () => {
+    expect(currentAppImagePath({}, '/usr/bin/lockwright')).toBeNull()
   })
 })
 
@@ -137,6 +187,21 @@ describe('refreshNativeHostWrapperIfPresent', () => {
     expect(writeCall[0].startsWith(`${WRAPPER_PATH}.tmp-`)).toBe(true)
     expect(writeCall[1]).toContain(EXEC_PATH)
     expect(fsp.rename).toHaveBeenCalledWith(writeCall[0], WRAPPER_PATH)
+  })
+
+  it('rewrites an AppImage wrapper to the AppImage file', async () => {
+    fsp.access.mockResolvedValueOnce()
+    await refreshNativeHostWrapperIfPresent({
+      executablePath: WRAPPER_PATH,
+      electronExecPath: EXEC_PATH,
+      bridgeScriptPath: BRIDGE_PATH,
+      platform: 'linux',
+      isFlatpak: false,
+      appImagePath: '/home/user/Lockwright.AppImage'
+    })
+    const content = fsp.writeFile.mock.calls[0][1]
+    expect(content).toContain('/home/user/Lockwright.AppImage')
+    expect(content).not.toContain(EXEC_PATH)
   })
 })
 

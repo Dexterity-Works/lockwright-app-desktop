@@ -7,6 +7,8 @@ const FLATPAK_NATIVE_HOST_COMMAND = 'lockwright-native-host'
 // unbundled package name. pkill -f must match that argv or AppImage remounts
 // leave a zombie host on the previous /tmp/.mount_* path.
 const NATIVE_HOST_PROCESS_PATTERN = 'native-messaging-bridge.bundle'
+// Tells the AppImage's launcher (scripts/afterPack.cjs) to run the bridge.
+const APPIMAGE_NATIVE_HOST_ARG = '--lockwright-native-host'
 
 // Wrappers emit diagnostics to stderr only: Chrome reads stdout as framed
 // native-messaging payloads, so any plain text there drops the port with
@@ -15,7 +17,8 @@ function buildWrapperContent({
   platform,
   isFlatpak,
   electronExecPath,
-  bridgeScriptPath
+  bridgeScriptPath,
+  appImagePath
 }) {
   if (platform === 'linux' && isFlatpak) {
     // Chrome runs outside the flatpak sandbox; the wrapper re-enters via
@@ -43,6 +46,18 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
 `
   }
 
+  if (platform === 'linux' && appImagePath) {
+    // Paths inside the AppImage's /tmp/.mount_* die with the app, and another
+    // local user can recreate them. The AppImage file is the user's own and
+    // mounts itself afresh for the host.
+    return `#!/bin/bash
+# Lockwright Native Messaging Host (AppImage)
+# Runs the native messaging bridge from a fresh mount of the AppImage
+
+exec "${appImagePath}" ${APPIMAGE_NATIVE_HOST_ARG}
+`
+  }
+
   if (platform === 'darwin' || platform === 'linux') {
     return `#!/bin/bash
 # Lockwright Native Messaging Host
@@ -64,6 +79,20 @@ set ELECTRON_RUN_AS_NODE=1
   }
 
   throw new Error(`Unsupported platform: ${platform}`)
+}
+
+/**
+ * The AppImage file this process runs from, or null. A process started from
+ * another AppImage inherits its APPIMAGE, so the exec path must sit in the
+ * mount (APPDIR) too.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [execPath]
+ * @returns {string | null}
+ */
+function currentAppImagePath(env = process.env, execPath = process.execPath) {
+  const { APPIMAGE, APPDIR } = env
+  if (!APPIMAGE || !APPDIR) return null
+  return execPath.startsWith(`${APPDIR}/`) ? APPIMAGE : null
 }
 
 // Atomic so Chrome can't read a half-written wrapper while spawning the host.
@@ -91,7 +120,8 @@ async function refreshNativeHostWrapperIfPresent({
   electronExecPath,
   bridgeScriptPath,
   platform,
-  isFlatpak
+  isFlatpak,
+  appImagePath
 }) {
   try {
     await fsp.access(executablePath)
@@ -103,7 +133,8 @@ async function refreshNativeHostWrapperIfPresent({
     platform,
     isFlatpak,
     electronExecPath,
-    bridgeScriptPath
+    bridgeScriptPath,
+    appImagePath
   })
   await writeWrapperAtomic(executablePath, content, platform)
   return { refreshed: true }
@@ -111,6 +142,8 @@ async function refreshNativeHostWrapperIfPresent({
 
 module.exports = {
   NATIVE_HOST_PROCESS_PATTERN,
+  APPIMAGE_NATIVE_HOST_ARG,
+  currentAppImagePath,
   buildWrapperContent,
   writeWrapperAtomic,
   refreshNativeHostWrapperIfPresent,
