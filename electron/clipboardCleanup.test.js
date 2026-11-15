@@ -73,7 +73,10 @@ describe('clipboardCleanup', () => {
 
     await expect(scheduleWith(true)).resolves.toBe(true)
     expect(fs.writeFileSync).toHaveBeenCalledWith(
-      path.join('C:\\Temp', 'pearpass-clipboard-cleanup-current.token'),
+      path.join(
+        '/unknown/userData',
+        'pearpass-clipboard-cleanup-current.token'
+      ),
       'token-1',
       { encoding: 'utf8', mode: 0o600 }
     )
@@ -132,7 +135,10 @@ describe('clipboardCleanup', () => {
 
       const [statePath] = fs.writeFileSync.mock.calls[0]
       expect(statePath).toBe(
-        path.join('/unknown/userData', 'pearpass-clipboard-cleanup-current.token')
+        path.join(
+          '/unknown/userData',
+          'pearpass-clipboard-cleanup-current.token'
+        )
       )
     }
   )

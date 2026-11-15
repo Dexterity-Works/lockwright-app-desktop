@@ -6,8 +6,10 @@ const path = require('path')
 const DEFAULT_CLIPBOARD_CLEAR_DELAY_MS = 30000
 const CLIPBOARD_CLEANUP_STATE_FILE = 'pearpass-clipboard-cleanup-current.token'
 
+// Per-user dir: on Linux the temp dir is the shared /tmp, where another
+// user's file at this fixed name would make every schedule fail.
 function getClipboardCleanupStatePath(app) {
-  return path.join(app.getPath('temp'), CLIPBOARD_CLEANUP_STATE_FILE)
+  return path.join(app.getPath('userData'), CLIPBOARD_CLEANUP_STATE_FILE)
 }
 
 function removeFileIfExists(filePath) {
