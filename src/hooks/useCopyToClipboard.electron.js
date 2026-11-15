@@ -61,10 +61,29 @@ export const useCopyToClipboard = ({ onCopy } = {}) => {
         const clearDisabled =
           localStorage.getItem(LOCAL_STORAGE_KEYS.CLIPBOARD_CLEAR_DISABLED) ===
           'true'
-        if (window.electronAPI && !clearDisabled) {
-          window.electronAPI.clearClipboardAfter?.(
-            text,
-            DEFAULT_CLIPBOARD_CLEAR_TIMEOUT
+        if (window.electronAPI?.clearClipboardAfter && !clearDisabled) {
+          Promise.resolve(
+            window.electronAPI.clearClipboardAfter(
+              text,
+              DEFAULT_CLIPBOARD_CLEAR_TIMEOUT
+            )
+          ).then(
+            (scheduled) => {
+              if (scheduled === false) {
+                setToast?.({
+                  message: t(
+                    'Copied, but the clipboard will not be cleared automatically'
+                  )
+                })
+              }
+            },
+            (err) => {
+              logger.error(
+                'useCopyToClipboard',
+                'Failed to schedule clipboard clear',
+                err
+              )
+            }
           )
         }
       },

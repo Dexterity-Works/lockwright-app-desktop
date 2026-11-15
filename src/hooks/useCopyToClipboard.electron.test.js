@@ -125,6 +125,27 @@ describe('useCopyToClipboard.electron', () => {
     expect(window.electronAPI.clearClipboardAfter).not.toHaveBeenCalled()
   })
 
+  // #176: a failed schedule left the secret on the clipboard with only
+  // "Copied to Clipboard" shown.
+  it('tells the user when the clipboard will not be cleared', async () => {
+    window.electronAPI.clearClipboardAfter.mockResolvedValue(false)
+    const { result } = renderHook(() => useCopyToClipboard())
+
+    await waitFor(() => {
+      expect(result.current.isCopyToClipboardDisabled).toBe(false)
+    })
+
+    await act(async () => {
+      result.current.copyToClipboard('secret')
+    })
+
+    await waitFor(() => {
+      expect(mockSetToast).toHaveBeenCalledWith({
+        message: 'Copied, but the clipboard will not be cleared automatically'
+      })
+    })
+  })
+
   it('resets isCopied to false after 2 seconds', async () => {
     jest.useFakeTimers()
     const { result } = renderHook(() => useCopyToClipboard())

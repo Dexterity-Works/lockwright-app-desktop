@@ -73,7 +73,10 @@ describe('clipboardCleanup', () => {
 
     await expect(scheduleWith(true)).resolves.toBe(true)
     expect(fs.writeFileSync).toHaveBeenCalledWith(
-      path.join('C:\\Temp', 'pearpass-clipboard-cleanup-current.token'),
+      path.join(
+        '/unknown/userData',
+        'pearpass-clipboard-cleanup-current.token'
+      ),
       'token-1',
       { encoding: 'utf8', mode: 0o600 }
     )
@@ -116,4 +119,27 @@ describe('clipboardCleanup', () => {
     ).resolves.toBe(false)
     expect(spawn).not.toHaveBeenCalled()
   })
+
+  // #176: on Linux the temp dir is the shared /tmp. Another user's file at a
+  // fixed name there made every schedule fail (EACCES).
+  it.each([
+    ['Windows', true],
+    ['Unix', false]
+  ])(
+    'keeps the %s token file in the per-user app data dir, not temp',
+    async (_label, isWindows) => {
+      const fs = require('fs')
+      const path = require('path')
+
+      await expect(scheduleWith(isWindows)).resolves.toBe(true)
+
+      const [statePath] = fs.writeFileSync.mock.calls[0]
+      expect(statePath).toBe(
+        path.join(
+          '/unknown/userData',
+          'pearpass-clipboard-cleanup-current.token'
+        )
+      )
+    }
+  )
 })
