@@ -96,7 +96,8 @@
     "dist:snap:arm64": "pnpm run build:prod && pnpm exec electron-builder --linux snap --arm64 --publish never",
     "dist:snap:x64:dev": "pnpm run dist:prepare:dev && pnpm run dist:snap:x64 && npm install",
     "dist:snap:arm64:dev": "pnpm run dist:prepare:dev && pnpm run dist:snap:arm64 && npm install",
-    "preinstall": "node scripts/ensure-pnpm.mjs"
+    "preinstall": "node scripts/ensure-pnpm.mjs",
+    "pretest": "lingui extract && lingui compile"
   },
   "devDependencies": {
     "@babel/core": "7.26.10",
