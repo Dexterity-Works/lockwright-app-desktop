@@ -302,24 +302,30 @@ export const getOrCreateIdentity = async (client) => {
     // Pairing token can be generated later via getPairingToken
   }
 
-  // Try load encrypted blobs first (normalize to base64 string)
-  const ed25519BlobB64 = normalizeEncryptionGet(
-    await client.encryptionGet(ENC_KEY_ED25519).catch(() => null)
-  )
-  const x25519BlobB64 = normalizeEncryptionGet(
-    await client.encryptionGet(ENC_KEY_X25519).catch(() => null)
-  )
-  const creationDate = normalizeEncryptionGet(
-    await client.encryptionGet(ENC_KEY_CREATION_DATE).catch(() => null)
-  )
+  const memoryIdentity = () => ({
+    ed25519PublicKey: toBase64(MEMORY_IDENTITY.ed25519PublicKeyBytes),
+    x25519PublicKey: toBase64(MEMORY_IDENTITY.x25519PublicKeyBytes),
+    creationDate: MEMORY_IDENTITY.creationDate || new Date().toISOString()
+  })
+
+  // A failed read throws instead of looking like "nothing stored", so it can
+  // never lead to a new identity that unpairs every browser.
+  let ed25519BlobB64
+  let x25519BlobB64
+  let creationDate
+  try {
+    ed25519BlobB64 = await readEncrypted(client, ENC_KEY_ED25519)
+    x25519BlobB64 = await readEncrypted(client, ENC_KEY_X25519)
+    creationDate = await readEncrypted(client, ENC_KEY_CREATION_DATE)
+  } catch (err) {
+    // Locked store: the identity generated this session is still the one.
+    if (MEMORY_IDENTITY) return memoryIdentity()
+    throw err
+  }
 
   // Fallback to in-memory cache if present
   if ((!ed25519BlobB64 || !x25519BlobB64) && MEMORY_IDENTITY) {
-    return {
-      ed25519PublicKey: toBase64(MEMORY_IDENTITY.ed25519PublicKeyBytes),
-      x25519PublicKey: toBase64(MEMORY_IDENTITY.x25519PublicKeyBytes),
-      creationDate: MEMORY_IDENTITY.creationDate || new Date().toISOString()
-    }
+    return memoryIdentity()
   }
 
   // If missing, generate and store

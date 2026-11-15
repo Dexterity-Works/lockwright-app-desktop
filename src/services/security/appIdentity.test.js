@@ -171,6 +171,23 @@ describe('appIdentity', () => {
       expect(result).toHaveProperty('creationDate')
     })
 
+    it('fails without writing a new identity when the read fails', async () => {
+      mockClient.encryptionGetStatus.mockResolvedValue({ status: true })
+      mockClient.encryptionGet.mockImplementation(async (key) => {
+        if (key === 'nm.identity.ed25519') throw new Error('channel closed')
+        return null
+      })
+      mockClient.encryptionAdd.mockResolvedValue()
+
+      await expect(getOrCreateIdentity(mockClient)).rejects.toThrow(
+        SecurityErrorCodes.ENCRYPTION_READ_FAILED
+      )
+      const written = mockClient.encryptionAdd.mock.calls.map(([key]) => key)
+      expect(written).not.toContain('nm.identity.ed25519')
+      expect(written).not.toContain('nm.identity.x25519')
+      expect(__getMemIdentity()).toBeNull()
+    })
+
     it('should use in-memory cache when storage is unavailable', async () => {
       mockClient.encryptionGetStatus.mockResolvedValue({ status: true })
       mockClient.encryptionGet.mockResolvedValue(null)
@@ -184,6 +201,18 @@ describe('appIdentity', () => {
       expect(result1.ed25519PublicKey).toBe(result2.ed25519PublicKey)
       expect(result1.x25519PublicKey).toBe(result2.x25519PublicKey)
       expect(__getMemIdentity()).not.toBeNull()
+    })
+
+    it('keeps serving the in-memory identity while reads fail', async () => {
+      mockClient.encryptionGetStatus.mockResolvedValue({ status: true })
+      mockClient.encryptionGet.mockResolvedValue(null)
+      mockClient.encryptionAdd.mockRejectedValue(new Error('Storage locked'))
+      const first = await getOrCreateIdentity(mockClient)
+
+      mockClient.encryptionGet.mockRejectedValue(new Error('Storage locked'))
+      const again = await getOrCreateIdentity(mockClient)
+
+      expect(again.ed25519PublicKey).toBe(first.ed25519PublicKey)
     })
 
     it('does not initialize when the status check fails', async () => {
