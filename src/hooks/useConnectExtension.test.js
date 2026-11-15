@@ -250,6 +250,8 @@ describe('useConnectExtension', () => {
     await waitFor(() => {
       expect(result.current.pairedBrowsers).toHaveLength(1)
     })
+    // Main's server is down even though stop() threw.
+    nm.isRunning.mockResolvedValue(false)
 
     await act(async () => {
       await result.current.unpairBrowser('chromePub')
@@ -259,5 +261,33 @@ describe('useConnectExtension', () => {
       message: 'Error: stop failed'
     })
     expect(result.current.pairedBrowsers).toEqual([])
+    expect(result.current.isBrowserExtensionEnabled).toBe(false)
+  })
+
+  it('shows the error and re-reads main when toggling off fails', async () => {
+    getNativeMessagingEnabled.mockReturnValue(true)
+    nm.isRunning.mockResolvedValue(true)
+    nm.stop.mockRejectedValue(new Error('stop failed'))
+
+    const { result } = renderHook(() => useConnectExtension())
+    await waitFor(() => expect(nm.pairedClients).toHaveBeenCalled())
+    nm.isRunning.mockClear()
+    // Main's server is down even though stop() threw.
+    nm.isRunning.mockResolvedValue(false)
+
+    let outcome
+    await act(async () => {
+      outcome = await result.current.toggleBrowserExtension(false).then(
+        () => 'resolved',
+        (err) => `rejected: ${err.message}`
+      )
+    })
+
+    expect(outcome).toBe('resolved')
+    expect(mockSetToast).toHaveBeenCalledWith({
+      message: 'Error: stop failed'
+    })
+    expect(nm.isRunning).toHaveBeenCalled()
+    expect(result.current.isBrowserExtensionEnabled).toBe(false)
   })
 })

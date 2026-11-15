@@ -561,6 +561,37 @@ describe('nativeMessagingIPCServer', () => {
         )
       })
 
+      it('clears its state when socket cleanup throws after close', async () => {
+        await serverInstance.start()
+        const server = serverInstance.server
+        jest
+          .spyOn(serverInstance.socketManager, 'cleanupSocket')
+          .mockRejectedValueOnce(new Error('Another instance is listening'))
+
+        await expect(serverInstance.stop()).rejects.toThrow(
+          'Another instance is listening'
+        )
+
+        expect(server.close).toHaveBeenCalledTimes(1)
+        expect(serverInstance.server).toBeNull()
+        expect(serverInstance.isRunning).toBe(false)
+      })
+
+      it('starts a fresh server after a failed stop', async () => {
+        await serverInstance.start()
+        const first = serverInstance.server
+        jest
+          .spyOn(serverInstance.socketManager, 'cleanupSocket')
+          .mockRejectedValueOnce(new Error('Another instance is listening'))
+        await serverInstance.stop().catch(() => {})
+
+        await serverInstance.start()
+
+        expect(serverInstance.isRunning).toBe(true)
+        expect(serverInstance.server).not.toBeNull()
+        expect(serverInstance.server).not.toBe(first)
+      })
+
       it('should not do anything if the server is not running', async () => {
         await serverInstance.stop()
         expect(logger.info).not.toHaveBeenCalledWith(
