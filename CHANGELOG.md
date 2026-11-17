@@ -9,8 +9,31 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 
 ## [Unreleased]
 
+## [0.0.35] - 2026-11-17
+
+`d0e25aa03f780da3f6b32578410567858ab7c659`
+
+### Security
+
+- On the Linux AppImage, the browser-extension host script pointed into the app's temporary mount under `/tmp`. After the app quit, another local user could put a program at that path, and the browser would run it as you. The script now starts the host through the AppImage file, and it is rewritten the first time this version starts.
+- Removing a browser kept the pairing code, so the removed browser, or anyone who had seen the code, could pair again without asking. Removing a browser now replaces the pairing code. If the new code can't be saved, nothing is removed.
+- On Linux, another user on the same computer could stop clipboard clearing for you with a file in the shared `/tmp` folder. The clear timer's file now lives in the app's own data folder, and when a clear can't be scheduled the app says "Copied, but the clipboard will not be cleared automatically".
+- With logging on, an encrypted export wrote the whole vault, passwords included, in plain text to `core.log`. Export and import commands now log only their size.
+- A member of any vault you share could make this device delete a different vault. A request to remove a device or delete a vault now runs only when it comes from a current member of that vault, and a removal only when it names this device.
+- On Windows and macOS, an invite whose vault id matched a vault on this device in a different case paired into that vault's storage and corrupted it. Invites with a malformed vault id, or one that matches a local vault in any case, are now refused.
+
 ### Fixed
 
+- Quitting the Linux AppImage left the vault process and the browser-extension host running from the unmounted image, where they crashed with SIGBUS and left core dumps. Quit now stops the host and waits for the vault process to exit, killing it after 5 seconds.
+- Restarting the app to apply an update left the old vault process running beside the new one, which could still hold the vault storage. The restart now stops the old vault process first.
+- A damaged block in the local vault database crashed the vault process each time a write reached it. The store that hit the error now stops, its actions fail with `STORAGE_CORRUPT` (or `STORAGE_ERROR` for other write failures), and the rest of the app keeps working.
+- Two parts of the app opening the encryption store at the same time, such as the lock screen and the browser extension, could leave it locked so every read from it failed until the app restarted. They now share one open, and locking during an unlock closes the store.
+- A failed read of the desktop's identity keys could create a new identity, which unpaired every browser. A failed read now gives `ENCRYPTION_READ_FAILED` and keeps the stored identity.
+- When the browser connection failed to shut down cleanly, the "Browser extension" toggle stayed on with no browsers left, and turning it off did nothing. The toggle now shows whether the connection is running, and a failed turn-off shows its error.
+- A deleted entry could come back after sync on a slow device and stay in the list. Sync now runs its reconcile steps one at a time, and a delete removes the entry's older-format copy first.
+- A master password change that stopped partway, because the app closed or one vault failed to open, left vaults that neither password opened. The change now records its progress, and the next unlock finishes it: with the new password, or with the old one if the change stopped before the switch. Vaults already stuck from an earlier change are not recovered by this.
+- Changing a protected vault's password stored a wrap of a new random key instead of the vault's own key. Unlocking still worked because the app reads the key kept on the device, but the stored wrap did not open the vault. A password change now wraps the vault's key, and a vault changed earlier gets a correct wrap the next time you unlock it with its password.
+- Cancelling a pairing just after the other device accepted it left a vault and its network connections open in the background. Cancelling now closes them.
 - The vault process no longer leaks a network connection for each website icon it loads. Connections the server closed stayed open until the app quit. bare-http1 moves to 4.6.3, bare-fetch to 3.4.1 and bare-sidecar to 0.5.14, which fix it.
 
 ## [0.0.34] - 2026-11-01
