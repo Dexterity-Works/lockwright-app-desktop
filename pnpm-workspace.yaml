@@ -5,8 +5,8 @@ nodeLinker: hoisted
 blockExoticSubdeps: false
 
 overrides:
-  "lockwright-lib-constants": "git+https://github.com/Dexterity-Works/lockwright-lib-constants.git#f6142c9554e9f972519dd8115b2b73f02b73d5fb"
-  "lockwright-lib-ui-react-native-components": "git+https://github.com/Dexterity-Works/lockwright-lib-ui-react-native-components.git#5a4ed69feda9b76c0de6f40cb12df72569beb9b4"
+  "lockwright-lib-constants": "git+https://github.com/Dexterity-Works/lockwright-lib-constants.git#a17ba2ada02be5e93421703d2358e215649e166a"
+  "lockwright-lib-ui-react-native-components": "git+https://github.com/Dexterity-Works/lockwright-lib-ui-react-native-components.git#5a1f3b16df0701d6bd672e7b2f9bed543041e1c0"
   "kdbxweb>@xmldom/xmldom": "0.8.15"
   "hypercore": "^11.39.6"
   "rocksdb-native": "^3.19.2"
