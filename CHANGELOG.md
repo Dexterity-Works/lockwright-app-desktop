@@ -22,6 +22,10 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 - A member of any vault you share could make this device delete a different vault. A request to remove a device or delete a vault now runs only when it comes from a current member of that vault, and a removal only when it names this device.
 - On Windows and macOS, an invite whose vault id matched a vault on this device in a different case paired into that vault's storage and corrupted it. Invites with a malformed vault id, or one that matches a local vault in any case, are now refused.
 
+### Removed
+
+- The GitHub Actions checks on pull requests and pushes. The macOS build workflow stays; the superproject's release dispatches it.
+
 ### Fixed
 
 - Quitting the Linux AppImage left the vault process and the browser-extension host running from the unmounted image, where they crashed with SIGBUS and left core dumps. Quit now stops the host and waits for the vault process to exit, killing it after 5 seconds.
