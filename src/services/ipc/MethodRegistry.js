@@ -66,7 +66,6 @@ export class MethodRegistry {
       'vaultsInit',
       'recordFailedMasterPassword',
       'getMasterPasswordStatus',
-      'resetFailedAttempts',
       'initWithPassword'
     ]
     const statusMethods = [
@@ -83,12 +82,7 @@ export class MethodRegistry {
       'nmConfirmPairing',
       'checkExtensionPairingStatus'
     ]
-    const autoLockMethods = [
-      'getAutoLockSettings',
-      'setAutoLockTimeout',
-      'setAutoLockEnabled',
-      'resetTimer'
-    ]
+    const autoLockMethods = ['getAutoLockSettings']
     const exemptMethods = [
       ...authMethods,
       ...statusMethods,

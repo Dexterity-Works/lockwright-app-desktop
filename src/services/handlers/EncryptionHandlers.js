@@ -1,7 +1,24 @@
 import { stringToBuffer } from 'lockwright-lib-vault/src/utils/buffer'
 
+import { SecurityErrorCodes } from '../../constants/securityErrors.js'
 import { HANDLER_EVENTS } from '../../constants/services'
+import { createErrorWithCode } from '../../utils/createErrorWithCode.js'
 import { logger } from '../../utils/logger'
+
+// Only vault-bootstrap keys are reachable over extension IPC; internal desktop
+// keys (nm.identity.*, nm.client.data, etc.) stay off-limits to IPC callers.
+const ALLOWED_ENCRYPTION_KEYS = new Set(['masterPassword'])
+
+const assertAllowedEncryptionKey = (key) => {
+  if (typeof key !== 'string' || !ALLOWED_ENCRYPTION_KEYS.has(key)) {
+    throw new Error(
+      createErrorWithCode(
+        SecurityErrorCodes.FORBIDDEN_ENCRYPTION_KEY,
+        'Encryption key is not accessible over IPC'
+      )
+    )
+  }
+}
 
 /**
  * Handles encryption-related IPC operations
@@ -26,12 +43,14 @@ export class EncryptionHandlers {
   }
 
   async encryptionGet(params) {
+    assertAllowedEncryptionKey(params?.key)
     const result = await this.client.encryptionGet(params.key)
     logger.debug('ENCRYPTION-HANDLER', `encryptionGet for key: ${params.key}`)
     return result
   }
 
   async encryptionAdd(params) {
+    assertAllowedEncryptionKey(params?.key)
     await this.client.encryptionAdd(params.key, params.data)
     return { success: true }
   }

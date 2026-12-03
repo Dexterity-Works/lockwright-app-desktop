@@ -30,6 +30,7 @@ jest.mock('fs', () => ({
   promises: {
     ...jest.requireActual('fs').promises,
     mkdir: jest.fn().mockResolvedValue(undefined),
+    chmod: jest.fn().mockResolvedValue(undefined),
     unlink: jest.fn().mockResolvedValue(undefined),
     writeFile: jest.fn().mockResolvedValue(undefined),
     rename: jest.fn().mockResolvedValue(undefined)
@@ -415,17 +416,29 @@ describe('nativeMessagingIPCServer', () => {
         expect(handlers.resetTimer).toBeUndefined()
       })
 
-      it('runs auto-lock controls through the secure channel', async () => {
+      it('runs auto-lock controls through the secure channel and requires unlock for mutations', async () => {
         await serverInstance.start()
         const secure = (method, params) =>
           serverInstance.secureMethodRegistry.execute(method, params, {
             client: mockPearpassClient
           })
 
+        mockPearpassClient.vaultsGetStatus.mockResolvedValue({ status: false })
         expect(await secure('getAutoLockSettings')).toEqual({
           autoLockEnabled: true,
           autoLockTimeoutMs: 1234
         })
+        await expect(
+          secure('setAutoLockTimeout', { autoLockTimeoutMs: 5000 })
+        ).rejects.toThrow(SecurityErrorCodes.DESKTOP_NOT_AUTHENTICATED)
+        await expect(
+          secure('setAutoLockEnabled', { autoLockEnabled: false })
+        ).rejects.toThrow(SecurityErrorCodes.DESKTOP_NOT_AUTHENTICATED)
+        await expect(secure('resetTimer')).rejects.toThrow(
+          SecurityErrorCodes.DESKTOP_NOT_AUTHENTICATED
+        )
+
+        mockPearpassClient.vaultsGetStatus.mockResolvedValue({ status: true })
         expect(
           await secure('setAutoLockTimeout', { autoLockTimeoutMs: 5000 })
         ).toEqual({

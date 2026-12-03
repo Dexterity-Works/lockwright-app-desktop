@@ -127,18 +127,36 @@ describe('MethodRegistry', () => {
         expect(mockClient.vaultsGetStatus).not.toHaveBeenCalled()
       })
 
-      it('should skip auth check for auto-lock controls', async () => {
-        const handler = jest.fn().mockResolvedValue({ ok: true })
-        registry.register('setAutoLockTimeout', handler)
+      it('should skip auth check for reading auto-lock settings', async () => {
+        const handler = jest.fn().mockResolvedValue({ autoLockEnabled: true })
+        registry.register('getAutoLockSettings', handler)
 
         const result = await registry.execute(
-          'setAutoLockTimeout',
-          { autoLockTimeoutMs: 1000 },
+          'getAutoLockSettings',
+          {},
           context
         )
 
-        expect(result).toEqual({ ok: true })
+        expect(result).toEqual({ autoLockEnabled: true })
         expect(mockClient.vaultsGetStatus).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        'resetFailedAttempts',
+        'setAutoLockTimeout',
+        'setAutoLockEnabled',
+        'resetTimer',
+        'encryptionAdd'
+      ])('requires authentication for %s', async (methodName) => {
+        const handler = jest.fn().mockResolvedValue({ ok: true })
+        registry.register(methodName, handler)
+        mockClient.vaultsGetStatus.mockResolvedValue({ status: false })
+
+        await expect(registry.execute(methodName, {}, context)).rejects.toThrow(
+          SecurityErrorCodes.DESKTOP_NOT_AUTHENTICATED
+        )
+
+        expect(handler).not.toHaveBeenCalled()
       })
 
       it('should handle encryption status check errors', async () => {
