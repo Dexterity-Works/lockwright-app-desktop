@@ -385,7 +385,7 @@ async function refreshNativeHostWrapper() {
  * Only runs when NODE_ENV !== 'production'.
  */
 function clearVaultStorageForDevReset(storageDir) {
-  if (process.env.NODE_ENV === 'production') return
+  if (app.isPackaged || process.env.NODE_ENV === 'production') return
   if (process.env.PEARPASS_DEV_RESET !== '1') return
 
   const dirs = ['encryption', 'vaults', 'vault', 'pear-runtime']

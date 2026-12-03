@@ -3,8 +3,24 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const TEMP_WL_PASTE_NAME = 'pearpass-wl-paste'
-const TEMP_WL_COPY_NAME = 'pearpass-wl-copy'
+const TEMP_WL_PASTE_NAME = 'lockwright-wl-paste'
+const TEMP_WL_COPY_NAME = 'lockwright-wl-copy'
+let privateTempDir = null
+
+function getPrivateTempDir() {
+  if (privateTempDir && fs.existsSync(privateTempDir)) {
+    return privateTempDir
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lockwright-bin-'))
+  fs.chmodSync(dir, 0o700)
+  privateTempDir = dir
+  process.once('exit', () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch (_) {}
+  })
+  return dir
+}
 
 function getWlPasteBinaryArchitectureName() {
   return process.arch === 'arm64' ? 'wl-paste-arm64' : 'wl-paste-x86_64'
@@ -34,11 +50,15 @@ function prepareBundledBinary(archName, tempName) {
     return null
   }
 
-  const destPath = path.join(os.tmpdir(), tempName)
+  try {
+    fs.accessSync(sourcePath, fs.constants.X_OK)
+    return sourcePath
+  } catch (_) {}
 
   try {
+    const destPath = path.join(getPrivateTempDir(), tempName)
     fs.copyFileSync(sourcePath, destPath)
-    fs.chmodSync(destPath, 0o755)
+    fs.chmodSync(destPath, 0o700)
     return destPath
   } catch (err) {
     process.stderr.write(

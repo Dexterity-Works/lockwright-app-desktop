@@ -145,10 +145,22 @@ export class SocketManager {
   }
 
   /**
-   * Ensure the socket directory exists
+   * Ensure the socket directory exists with user-private permissions on Unix
    */
   async ensureSocketDir() {
-    await fs.promises.mkdir(getSocketDir(), { recursive: true })
+    const dir = getSocketDir()
+    await fs.promises.mkdir(dir, { recursive: true, mode: 0o700 })
+    if (platform() !== 'win32') {
+      await fs.promises.chmod(dir, 0o700)
+    }
+  }
+
+  /**
+   * Restrict the listening Unix socket to the current user (0o600)
+   */
+  async secureSocketFile() {
+    if (platform() === 'win32') return
+    await fs.promises.chmod(this.socketPath, 0o600)
   }
 
   /**

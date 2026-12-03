@@ -3,7 +3,23 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const TEMP_BINARY_NAME = 'pearpass-xsel'
+const TEMP_BINARY_NAME = 'lockwright-xsel'
+let privateTempDir = null
+
+function getPrivateTempDir() {
+  if (privateTempDir && fs.existsSync(privateTempDir)) {
+    return privateTempDir
+  }
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lockwright-bin-'))
+  fs.chmodSync(dir, 0o700)
+  privateTempDir = dir
+  process.once('exit', () => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true })
+    } catch (_) {}
+  })
+  return dir
+}
 
 /**
  * Returns the architecture-specific bundled xsel binary filename.
@@ -60,11 +76,15 @@ function prepareBundledBinary() {
     return null
   }
 
-  const destPath = path.join(os.tmpdir(), TEMP_BINARY_NAME)
+  try {
+    fs.accessSync(sourcePath, fs.constants.X_OK)
+    return sourcePath
+  } catch (_) {}
 
   try {
+    const destPath = path.join(getPrivateTempDir(), TEMP_BINARY_NAME)
     fs.copyFileSync(sourcePath, destPath)
-    fs.chmodSync(destPath, 0o755)
+    fs.chmodSync(destPath, 0o700)
     return destPath
   } catch (err) {
     process.stderr.write(

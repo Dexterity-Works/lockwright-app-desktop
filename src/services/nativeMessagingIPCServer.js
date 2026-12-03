@@ -464,6 +464,7 @@ export class NativeMessagingIPCServer {
 
       // Start listening
       await this.server.ready()
+      await this.socketManager.secureSocketFile()
       await this.socketManager.publishPath()
 
       this.attachEventForwarders()

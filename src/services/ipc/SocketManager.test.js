@@ -2,6 +2,7 @@ jest.mock('fs', () => ({
   promises: {
     unlink: jest.fn(),
     mkdir: jest.fn(),
+    chmod: jest.fn(),
     writeFile: jest.fn(),
     rename: jest.fn()
   }
@@ -194,6 +195,37 @@ describe('SocketManager', () => {
       expect(net.createConnection).toHaveBeenCalledWith(unixPath)
       expect(live.destroy).toHaveBeenCalled()
       expect(fs.promises.unlink).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('Unix socket permissions', () => {
+    it('creates and chmods the socket directory to 0o700 on Unix', async () => {
+      require('os').platform.mockReturnValue('linux')
+      const manager = new SocketManager(socketName)
+
+      await manager.ensureSocketDir()
+
+      expect(fs.promises.mkdir).toHaveBeenCalledWith(
+        '/home/testuser/.lockwright',
+        { recursive: true, mode: 0o700 }
+      )
+      expect(fs.promises.chmod).toHaveBeenCalledWith(
+        '/home/testuser/.lockwright',
+        0o700
+      )
+    })
+
+    it('chmods the listening socket file to 0o600 on Unix and skips on win32', async () => {
+      require('os').platform.mockReturnValue('linux')
+      const unixManager = new SocketManager(socketName)
+      await unixManager.secureSocketFile()
+      expect(fs.promises.chmod).toHaveBeenCalledWith(unixPath, 0o600)
+
+      fs.promises.chmod.mockClear()
+      require('os').platform.mockReturnValue('win32')
+      const winManager = new SocketManager(socketName)
+      await winManager.secureSocketFile()
+      expect(fs.promises.chmod).not.toHaveBeenCalled()
     })
   })
 })
