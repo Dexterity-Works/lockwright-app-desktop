@@ -9,12 +9,14 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 
 ## [Unreleased]
 
-## [0.0.35] - 2026-11-17
+## [0.0.35] - 2026-12-04
 
-`d0e25aa03f780da3f6b32578410567858ab7c659`
+`c1b453aa9d89e7f6b22d9e23d84667647df7d404`
 
 ### Security
 
+- Allowlisted only `masterPassword` on extension IPC `encryptionGet` and `encryptionAdd` so internal desktop keys (`nm.identity.*`, `nm.client.data`) cannot be read or overwritten over IPC, and gated `resetFailedAttempts`, `setAutoLockTimeout`, `setAutoLockEnabled` and `resetTimer` behind an unlocked desktop vault.
+- Bundled Linux clipboard helpers (`xsel`, `wl-paste`, `wl-copy`) now run directly when executable or extract into a per-process `0700` temp directory instead of fixed `/tmp/pearpass-*` paths. The Unix IPC socket directory is restricted to `0700` and the listening socket file to `0600`. `PEARPASS_DEV_RESET` is now ignored in packaged builds (`app.isPackaged`).
 - On the Linux AppImage, the browser-extension host script pointed into the app's temporary mount under `/tmp`. After the app quit, another local user could put a program at that path, and the browser would run it as you. The script now starts the host through the AppImage file, and it is rewritten the first time this version starts.
 - Removing a browser kept the pairing code, so the removed browser, or anyone who had seen the code, could pair again without asking. Removing a browser now replaces the pairing code. If the new code can't be saved, nothing is removed.
 - On Linux, another user on the same computer could stop clipboard clearing for you with a file in the shared `/tmp` folder. The clear timer's file now lives in the app's own data folder, and when a clear can't be scheduled the app says "Copied, but the clipboard will not be cleared automatically".
