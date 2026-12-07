@@ -11,7 +11,10 @@ const path = require('path')
 
 const { buildWrapperContent } = require('./nativeHostWrapper.cjs')
 
-describe('AppImage wrapper', () => {
+// The wrapper is written only on Linux and uses GNU stat.
+const describeLinux = process.platform === 'linux' ? describe : describe.skip
+
+describeLinux('AppImage wrapper', () => {
   let dir, bin, home, appImage, wrapper
 
   beforeEach(() => {
@@ -86,10 +89,14 @@ describe('AppImage wrapper', () => {
 
   it('reuses the copy for the same AppImage and drops copies of older ones', () => {
     const [, , first] = run()
+    // Stands in for the AppImage's unpacked files, which must survive.
+    const kept = path.join(first.slice('tmp='.length), 'appimage_extracted_1')
+    fs.mkdirSync(kept)
     const stale = path.join(cacheRoot(), 'older-appimage')
     fs.mkdirSync(path.join(stale, 'appimage_extracted_0'), { recursive: true })
     const [, , second] = run()
     expect(second).toBe(first)
+    expect(fs.existsSync(kept)).toBe(true)
     expect(fs.existsSync(stale)).toBe(false)
     expect(fs.readdirSync(cacheRoot())).toEqual([
       path.basename(first.slice('tmp='.length))
