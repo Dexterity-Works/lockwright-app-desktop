@@ -11,7 +11,7 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 
 ## [0.0.36] - 2026-12-07
 
-`288adfda2bb75bd8bc1a37a0e2ecd8c31d98b4bc`
+`288adfd4504cd669810e031f355c26502334adc7`
 
 ### Fixed
 
