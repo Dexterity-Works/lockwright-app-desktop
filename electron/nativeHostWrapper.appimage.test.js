@@ -89,24 +89,42 @@ describeLinux('AppImage wrapper', () => {
 
   it('reuses the copy while the AppImage is unchanged', () => {
     const [, , first] = run()
-    // Stands in for the AppImage's unpacked files, which must survive.
+    // Stand in for unpacked files: this build's must survive, another's not.
     const kept = path.join(first.slice('tmp='.length), 'appimage_extracted_1')
     fs.mkdirSync(kept)
+    const stale = path.join(cacheRoot(), 'older-appimage')
+    fs.mkdirSync(path.join(stale, 'appimage_extracted_0'), { recursive: true })
     const [, , second] = run()
     expect(second).toBe(first)
     expect(fs.existsSync(kept)).toBe(true)
+    expect(fs.existsSync(stale)).toBe(false)
   })
 
-  it('unpacks an updated AppImage afresh and drops the old copy', () => {
-    const [, , first] = run()
-    const updated = new Date(Date.now() + 60_000)
-    fs.utimesSync(appImage, updated, updated)
-    const [, , second] = run()
-    expect(second).not.toBe(first)
-    expect(fs.readdirSync(cacheRoot())).toEqual([
-      path.basename(second.slice('tmp='.length))
-    ])
-  })
+  it.each([
+    ['mtime', () => fs.utimesSync(appImage, new Date(1e12), new Date(1e12))],
+    [
+      'size',
+      () => {
+        const { atime, mtime } = fs.statSync(appImage)
+        fs.appendFileSync(appImage, '\n')
+        fs.utimesSync(appImage, atime, mtime)
+      }
+    ]
+  ])(
+    'unpacks an AppImage with a new %s afresh and drops the old copy',
+    (_, update) => {
+      const [, , first] = run()
+      const firstDir = first.slice('tmp='.length)
+      fs.mkdirSync(path.join(firstDir, 'appimage_extracted_0'))
+      update()
+      const [, , second] = run()
+      expect(second).not.toBe(first)
+      expect(fs.existsSync(firstDir)).toBe(false)
+      expect(fs.readdirSync(cacheRoot())).toEqual([
+        path.basename(second.slice('tmp='.length))
+      ])
+    }
+  )
 
   it.each(['fusermount', 'fusermount3'])(
     'mounts as before when %s is on PATH',
