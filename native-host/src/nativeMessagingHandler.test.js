@@ -247,6 +247,31 @@ describe('NativeMessagingHandler', () => {
     )
   })
 
+  // The bridge exits on 'disconnect'; an unpacked AppImage relies on that.
+  test('reports a disconnect when the browser closes stdin', () => {
+    const events = ['data', 'end', 'error']
+    const before = events.map((event) => process.stdin.listeners(event))
+    const resume = jest
+      .spyOn(process.stdin, 'resume')
+      .mockImplementation(() => process.stdin)
+    const onDisconnect = jest.fn()
+    handler.on('disconnect', onDisconnect)
+    try {
+      handler.start()
+      process.stdin.emit('end')
+      expect(onDisconnect).toHaveBeenCalledTimes(1)
+    } finally {
+      resume.mockRestore()
+      events.forEach((event, i) => {
+        for (const listener of process.stdin.listeners(event)) {
+          if (!before[i].includes(listener)) {
+            process.stdin.removeListener(event, listener)
+          }
+        }
+      })
+    }
+  })
+
   test('stop pauses stdin and clears buffer', () => {
     const pause = jest
       .spyOn(process.stdin, 'pause')

@@ -171,11 +171,14 @@ describe('native messaging host IPC path', () => {
     const exit = jest.spyOn(process, 'exit').mockImplementation(() => {})
     const desktop = IPC.Client.mock.instances.at(-1)
 
-    handler.emit('disconnect')
+    try {
+      handler.emit('disconnect')
 
-    expect(desktop.close).toHaveBeenCalled()
-    expect(handler.stop).toHaveBeenCalled()
-    expect(exit).toHaveBeenCalledWith(0)
-    exit.mockRestore()
+      expect(desktop.close).toHaveBeenCalled()
+      expect(handler.stop).toHaveBeenCalled()
+      expect(exit).toHaveBeenCalledWith(0)
+    } finally {
+      exit.mockRestore()
+    }
   })
 })
