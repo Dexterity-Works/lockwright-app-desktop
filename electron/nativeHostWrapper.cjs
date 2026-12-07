@@ -56,14 +56,17 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
     // fusermount, so the AppImage cannot mount there. The wrapper unpacks it
     // once into the user's cache instead, one directory per AppImage build
     // (size and mtime), after removing older builds' copies (about 450 MB
-    // each). The unpacker exits 0 on a full disk, so an unpack is renamed into
-    // place only when it matches the fingerprint the desktop took of its own
-    // mount. AppRun is exec'd rather than the AppImage's extract-and-run,
+    // each). The unpacker exits 0 on a full disk, so an unpack of the build
+    // the desktop runs is renamed into place only when it matches the
+    // fingerprint the desktop took of its own mount. A build swapped in while
+    // the desktop runs has no fingerprint yet and is kept unchecked. AppRun is exec'd rather than the AppImage's extract-and-run,
     // whose runtime forks the host and leaves it running when the browser
     // stops the process it started.
     const checkUnpack = appImageFingerprint
       ? `
-      [ "$(find "\${unpack}/squashfs-root" -mindepth 1 -printf '%y %s\\n' | awk '{ n++ } $1 == "f" { b += $2 } END { printf "%d:%d", n, b }')" = "${appImageFingerprint}" ] &&`
+      { [ "\${build}" != "${appImageFingerprint.build}" ] ||
+        [ "$(find "\${unpack}/squashfs-root" -mindepth 1 -printf '%y %s\\n' | awk '{ n++ } $1 == "f" { b += $2 } END { printf "%d:%d", n, b }')" = "${appImageFingerprint.tree}" ] ||
+        { echo "lockwright-native-host: the unpacked AppImage is incomplete (disk full?)" >&2; false; }; } &&`
       : ''
     return `#!/bin/bash
 # Lockwright Native Messaging Host (AppImage)
@@ -154,19 +157,24 @@ async function appDirFingerprint(dir) {
 }
 
 /**
- * The AppImage this process runs from and a fingerprint of its mount, for
- * buildWrapperContent. No fingerprint when the mount can't be read.
+ * The AppImage this process runs from and a fingerprint of it for
+ * buildWrapperContent: its build key as the wrapper reads it (`stat -c
+ * %s-%Y`) and its mount's tree. No fingerprint when either can't be read.
  * @param {NodeJS.ProcessEnv} [env]
  * @param {string} [execPath]
- * @returns {Promise<{ appImagePath?: string, appImageFingerprint?: string }>}
+ * @returns {Promise<{ appImagePath?: string, appImageFingerprint?: { build: string, tree: string } }>}
  */
 async function currentAppImage(env = process.env, execPath = process.execPath) {
   const appImagePath = currentAppImagePath(env, execPath)
   if (!appImagePath) return {}
   try {
+    const { size, mtimeMs } = await fsp.stat(appImagePath)
     return {
       appImagePath,
-      appImageFingerprint: await appDirFingerprint(env.APPDIR)
+      appImageFingerprint: {
+        build: `${size}-${Math.floor(mtimeMs / 1000)}`,
+        tree: await appDirFingerprint(env.APPDIR)
+      }
     }
   } catch {
     return { appImagePath }
@@ -199,14 +207,15 @@ async function refreshNativeHostWrapperIfPresent({
   bridgeScriptPath,
   platform,
   isFlatpak,
-  appImagePath,
-  appImageFingerprint
+  getAppImage = currentAppImage
 }) {
   try {
     await fsp.access(executablePath)
   } catch {
     return { refreshed: false, reason: 'not-present' }
   }
+  // Fingerprinting walks the whole AppImage mount: only for a wrapper to write.
+  const { appImagePath, appImageFingerprint } = await getAppImage()
 
   const content = buildWrapperContent({
     platform,

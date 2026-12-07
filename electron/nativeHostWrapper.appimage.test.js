@@ -10,8 +10,8 @@ const os = require('os')
 const path = require('path')
 
 const {
-  appDirFingerprint,
-  buildWrapperContent
+  buildWrapperContent,
+  currentAppImage
 } = require('./nativeHostWrapper.cjs')
 
 // The wrapper is written only on Linux and uses GNU stat and find.
@@ -101,7 +101,11 @@ printf "%s\\n" "$@"
       cwd: reference,
       env: { PATH: bin }
     })
-    fingerprint = await appDirFingerprint(path.join(reference, 'squashfs-root'))
+    const referenceRoot = path.join(reference, 'squashfs-root')
+    ;({ appImageFingerprint: fingerprint } = await currentAppImage(
+      { APPIMAGE: appImage, APPDIR: referenceRoot },
+      path.join(referenceRoot, 'AppRun')
+    ))
     fs.rmSync(extractLog)
     wrapper = path.join(dir, 'lockwright-native-host.sh')
     writeWrapper(fingerprint)
@@ -142,7 +146,7 @@ printf "%s\\n" "$@"
     const appRun = fs.statSync(
       path.join(dir, 'reference', 'squashfs-root', 'AppRun')
     ).size
-    expect(fingerprint).toBe(`4:${appRun + 'the whole payload'.length}`)
+    expect(fingerprint.tree).toBe(`4:${appRun + 'the whole payload'.length}`)
   })
 
   it('unpacks once into a private cache and runs the host from it', () => {
@@ -217,6 +221,23 @@ printf "%s\\n" "$@"
     }
   )
 
+  it('says on stderr when an unpack comes out short', () => {
+    let stderr = ''
+    try {
+      run({ FAKE_SHORT: '1' })
+    } catch (error) {
+      stderr = error.stderr
+    }
+    expect(stderr).toContain('the unpacked AppImage is incomplete')
+  })
+
+  it('keeps an unchecked copy of an AppImage swapped in after the desktop started', () => {
+    // The desktop fingerprinted the build it runs; the file is now another.
+    fs.appendFileSync(appImage, '\n')
+    const output = run({ FAKE_SHORT: '1' })
+    expect(output[2]).toBe('--lockwright-native-host')
+  })
+
   it('keeps a short copy when the desktop could not fingerprint itself', () => {
     writeWrapper(null)
     const output = run({ FAKE_SHORT: '1' })
@@ -257,26 +278,31 @@ printf "%s\\n" "$@"
 describe('currentAppImage', () => {
   let appDir
 
+  let appImageFile
+
   beforeEach(() => {
     appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-appdir-'))
     fs.writeFileSync(path.join(appDir, 'lockwright-app-desktop.bin'), 'binary')
+    appImageFile = `${appDir}.AppImage`
+    fs.writeFileSync(appImageFile, 'twelve bytes')
+    fs.utimesSync(appImageFile, new Date(1e12 + 999), new Date(1e12 + 999))
   })
 
   afterEach(() => {
     fs.rmSync(appDir, { recursive: true, force: true })
+    fs.rmSync(appImageFile, { force: true })
   })
 
-  const { currentAppImage } = require('./nativeHostWrapper.cjs')
-
-  it('returns the AppImage and a fingerprint of its mount', async () => {
+  it('returns the AppImage, its build key and its mount tree', async () => {
     expect(
       await currentAppImage(
-        { APPIMAGE: '/home/user/Lockwright.AppImage', APPDIR: appDir },
+        { APPIMAGE: appImageFile, APPDIR: appDir },
         path.join(appDir, 'lockwright-app-desktop.bin')
       )
     ).toEqual({
-      appImagePath: '/home/user/Lockwright.AppImage',
-      appImageFingerprint: '1:6'
+      appImagePath: appImageFile,
+      // stat -c %s-%Y: whole seconds, rounded down.
+      appImageFingerprint: { build: '12-1000000000', tree: '1:6' }
     })
   })
 
@@ -285,10 +311,20 @@ describe('currentAppImage', () => {
     fs.rmSync(appDir, { recursive: true })
     expect(
       await currentAppImage(
-        { APPIMAGE: '/home/user/Lockwright.AppImage', APPDIR: appDir },
+        { APPIMAGE: appImageFile, APPDIR: appDir },
         execPath
       )
-    ).toEqual({ appImagePath: '/home/user/Lockwright.AppImage' })
+    ).toEqual({ appImagePath: appImageFile })
+  })
+
+  it('returns the AppImage without a fingerprint when the file is gone', async () => {
+    fs.rmSync(appImageFile)
+    expect(
+      await currentAppImage(
+        { APPIMAGE: appImageFile, APPDIR: appDir },
+        path.join(appDir, 'lockwright-app-desktop.bin')
+      )
+    ).toEqual({ appImagePath: appImageFile })
   })
 
   it('returns nothing outside an AppImage', async () => {

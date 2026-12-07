@@ -77,8 +77,7 @@ const {
 } = require('./flatpak-paths.cjs')
 const {
   refreshNativeHostWrapperIfPresent,
-  killNativeHostProcesses,
-  currentAppImage
+  killNativeHostProcesses
 } = require('./nativeHostWrapper.cjs')
 const { installAppImageDesktop } = require('./installAppImageDesktop.cjs')
 const runtimeConfig = require('./runtime-config.cjs')
@@ -362,8 +361,7 @@ async function refreshNativeHostWrapper() {
       electronExecPath: getRuntimeExecPath(),
       bridgeScriptPath: getNativeBridgePath(),
       platform,
-      isFlatpak: isFlatpakRuntime(),
-      ...(await currentAppImage())
+      isFlatpak: isFlatpakRuntime()
     })
     if (result.refreshed) {
       logger.info(
