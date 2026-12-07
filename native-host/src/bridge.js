@@ -91,9 +91,13 @@ class NativeMessagingHost {
         await this.handleMessage(message)
       })
 
+      // The browser closes stdin when it lets the host go. Exit then: an
+      // unpacked AppImage's runtime waits on this process and outlives the
+      // browser's signal to it (electron/nativeHostWrapper.cjs).
       this.handler.on('disconnect', () => {
         log('INFO', 'Native messaging disconnected')
         this.stop()
+        process.exit(0)
       })
 
       this.handler.on('error', (error) => {

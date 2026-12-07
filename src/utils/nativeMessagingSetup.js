@@ -16,8 +16,11 @@ import nativeHostWrapper from '../../electron/nativeHostWrapper.cjs'
 
 const { isFlatpakRuntime, isSnapRuntime, getHostHome, getSnapRealHome } =
   flatpakPaths
-const { buildWrapperContent, currentAppImage, NATIVE_HOST_PROCESS_PATTERN } =
-  nativeHostWrapper
+const {
+  buildWrapperContent,
+  currentAppImagePath,
+  NATIVE_HOST_PROCESS_PATTERN
+} = nativeHostWrapper
 
 const promisify =
   (fn) =>
@@ -81,7 +84,7 @@ export const generateNativeHostExecutable = async (
       isFlatpak: isFlatpakRuntime(),
       electronExecPath,
       bridgeScriptPath,
-      ...(await currentAppImage())
+      appImagePath: currentAppImagePath()
     })
 
     await fs.writeFile(executablePath, content, 'utf8')

@@ -7,8 +7,9 @@ jest.mock('fs/promises', () => ({
   rename: jest.fn()
 }))
 
-const fs = require('fs')
 const fsp = require('fs/promises')
+
+const fs = require('fs')
 const path = require('path')
 
 const {
@@ -158,22 +159,16 @@ describe('writeWrapperAtomic', () => {
 describe('refreshNativeHostWrapperIfPresent', () => {
   beforeEach(() => jest.clearAllMocks())
 
-  const noAppImage = async () => ({})
-
   it('returns not-present and does not write when wrapper is absent', async () => {
     fsp.access.mockRejectedValueOnce(new Error('ENOENT'))
-    const getAppImage = jest.fn(noAppImage)
     const result = await refreshNativeHostWrapperIfPresent({
       executablePath: WRAPPER_PATH,
       electronExecPath: EXEC_PATH,
       bridgeScriptPath: BRIDGE_PATH,
       platform: 'linux',
-      isFlatpak: false,
-      getAppImage
+      isFlatpak: false
     })
     expect(result).toEqual({ refreshed: false, reason: 'not-present' })
-    // No mount walk at start-up for users without browser integration.
-    expect(getAppImage).not.toHaveBeenCalled()
     expect(fsp.writeFile).not.toHaveBeenCalled()
     expect(fsp.rename).not.toHaveBeenCalled()
   })
@@ -185,8 +180,7 @@ describe('refreshNativeHostWrapperIfPresent', () => {
       electronExecPath: EXEC_PATH,
       bridgeScriptPath: BRIDGE_PATH,
       platform: 'linux',
-      isFlatpak: false,
-      getAppImage: noAppImage
+      isFlatpak: false
     })
     expect(result).toEqual({ refreshed: true })
     const writeCall = fsp.writeFile.mock.calls[0]
@@ -203,20 +197,11 @@ describe('refreshNativeHostWrapperIfPresent', () => {
       bridgeScriptPath: BRIDGE_PATH,
       platform: 'linux',
       isFlatpak: false,
-      getAppImage: async () => ({
-        appImagePath: '/home/user/Lockwright.AppImage',
-        appImageFingerprint: {
-          build: '159992087-1796345616',
-          tree: '9088:444149831'
-        }
-      })
+      appImagePath: '/home/user/Lockwright.AppImage'
     })
     const content = fsp.writeFile.mock.calls[0][1]
     expect(content).toContain('/home/user/Lockwright.AppImage')
     expect(content).not.toContain(EXEC_PATH)
-    // The unpack check carries the running build's fingerprint.
-    expect(content).toContain('[ "${build}" != "159992087-1796345616" ]')
-    expect(content).toContain('= "9088:444149831" ]')
   })
 })
 

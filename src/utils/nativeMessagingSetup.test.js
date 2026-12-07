@@ -148,14 +148,6 @@ describe('generateNativeHostExecutable', () => {
     os.platform.mockReturnValue('linux')
     process.env.APPIMAGE = '/home/user/Lockwright.AppImage'
     process.env.APPDIR = path.dirname(process.execPath)
-    // The mount holds one 6-byte file; the AppImage is 12 bytes, mtime 1e9 s.
-    fs.stat.mockResolvedValueOnce({ size: 12, mtimeMs: 1e12 + 999 })
-    fs.readdir.mockResolvedValueOnce(['lockwright-app-desktop.bin'])
-    fs.lstat.mockResolvedValueOnce({
-      isDirectory: () => false,
-      isFile: () => true,
-      size: 6
-    })
     await generateNativeHostExecutable(
       '/mock/path/lockwright-native-host.sh',
       MOCK_EXEC_PATH,
@@ -164,9 +156,6 @@ describe('generateNativeHostExecutable', () => {
     const content = fs.writeFile.mock.calls[0][1]
     expect(content).toContain('"/home/user/Lockwright.AppImage"')
     expect(content).not.toContain(MOCK_EXEC_PATH)
-    // Unpacks are checked against the running build's fingerprint.
-    expect(content).toContain('[ "${build}" != "12-1000000000" ]')
-    expect(content).toContain('= "1:6" ]')
   })
 
   it('should generate executable for Windows', async () => {

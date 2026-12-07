@@ -164,4 +164,18 @@ describe('native messaging host IPC path', () => {
       pairingToken: 'secret-token'
     })
   })
+
+  // An AppImage unpacked by its runtime runs the host as the runtime's child,
+  // so the host must leave on its own when the browser closes stdin.
+  it('exits once the browser closes stdin', () => {
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {})
+    const desktop = IPC.Client.mock.instances.at(-1)
+
+    handler.emit('disconnect')
+
+    expect(desktop.close).toHaveBeenCalled()
+    expect(handler.stop).toHaveBeenCalled()
+    expect(exit).toHaveBeenCalledWith(0)
+    exit.mockRestore()
+  })
 })
