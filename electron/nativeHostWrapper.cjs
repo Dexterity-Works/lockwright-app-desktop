@@ -1,5 +1,6 @@
 const { exec } = require('child_process')
 const fsp = require('fs/promises')
+const path = require('path')
 
 const FLATPAK_APP_ID = 'works.dexterity.lockwright'
 const FLATPAK_NATIVE_HOST_COMMAND = 'lockwright-native-host'
@@ -18,7 +19,8 @@ function buildWrapperContent({
   isFlatpak,
   electronExecPath,
   bridgeScriptPath,
-  appImagePath
+  appImagePath,
+  appImageFingerprint
 }) {
   if (platform === 'linux' && isFlatpak) {
     // Chrome runs outside the flatpak sandbox; the wrapper re-enters via
@@ -53,11 +55,16 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
     // wrapper itself (a Flatpak browser given access to the AppImage) has no
     // fusermount, so the AppImage cannot mount there. The wrapper unpacks it
     // once into the user's cache instead, one directory per AppImage build
-    // (size and mtime), and removes older builds' copies (about 450 MB each).
-    // Each unpack goes to its own directory and is renamed into place whole,
-    // so a start never runs a half-written copy. AppRun is exec'd rather than
-    // the AppImage's extract-and-run, whose runtime forks the host and leaves
-    // it running when the browser stops the process it started.
+    // (size and mtime), after removing older builds' copies (about 450 MB
+    // each). The unpacker exits 0 on a full disk, so an unpack is renamed into
+    // place only when it matches the fingerprint the desktop took of its own
+    // mount. AppRun is exec'd rather than the AppImage's extract-and-run,
+    // whose runtime forks the host and leaves it running when the browser
+    // stops the process it started.
+    const checkUnpack = appImageFingerprint
+      ? `
+      [ "$(find "\${unpack}/squashfs-root" -mindepth 1 -printf '%y %s\\n' | awk '{ n++ } $1 == "f" { b += $2 } END { printf "%d:%d", n, b }')" = "${appImageFingerprint}" ] &&`
+      : ''
     return `#!/bin/bash
 # Lockwright Native Messaging Host (AppImage)
 # Runs the native messaging bridge from a fresh mount of the AppImage.
@@ -69,16 +76,16 @@ if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/nul
   build="$(stat -c %s-%Y "${appImagePath}")" || exit 1
   root="\${cache}/\${build}"
   mkdir -p -m 700 "\${cache}" || exit 1
-  if [ ! -x "\${root}/AppRun" ]; then
-    unpack="$(mktemp -d "\${cache}/.unpack.XXXXXX")" || exit 1
-    (cd "\${unpack}" && "${appImagePath}" --appimage-extract >/dev/null) &&
-      mv -T -- "\${unpack}/squashfs-root" "\${root}" 2>/dev/null
-    rm -rf -- "\${unpack}"
-  fi
   for old in "\${cache}"/*; do
     [ "\${old}" = "\${root}" ] || rm -rf -- "\${old}"
   done
   find "\${cache}" -mindepth 1 -maxdepth 1 -name '.unpack.*' -mmin +30 -exec rm -rf -- {} +
+  if [ ! -x "\${root}/AppRun" ]; then
+    unpack="$(mktemp -d "\${cache}/.unpack.XXXXXX")" || exit 1
+    (cd "\${unpack}" && "${appImagePath}" --appimage-extract >/dev/null) &&${checkUnpack}
+      mv -T -- "\${unpack}/squashfs-root" "\${root}" 2>/dev/null
+    rm -rf -- "\${unpack}"
+  fi
   export APPDIR="\${root}"
   exec "\${root}/AppRun" ${APPIMAGE_NATIVE_HOST_ARG}
 fi
@@ -124,6 +131,48 @@ function currentAppImagePath(env = process.env, execPath = process.execPath) {
   return execPath.startsWith(`${APPDIR}/`) ? APPIMAGE : null
 }
 
+/**
+ * Entry count and regular-file bytes under dir, as `<entries>:<bytes>`. The
+ * AppImage wrapper computes the same over an unpacked copy with find and awk.
+ * @param {string} dir
+ * @returns {Promise<string>}
+ */
+async function appDirFingerprint(dir) {
+  let entries = 0
+  let bytes = 0
+  const walk = async (current) => {
+    for (const name of await fsp.readdir(current)) {
+      const entry = path.join(current, name)
+      const stats = await fsp.lstat(entry)
+      entries++
+      if (stats.isDirectory()) await walk(entry)
+      else if (stats.isFile()) bytes += stats.size
+    }
+  }
+  await walk(dir)
+  return `${entries}:${bytes}`
+}
+
+/**
+ * The AppImage this process runs from and a fingerprint of its mount, for
+ * buildWrapperContent. No fingerprint when the mount can't be read.
+ * @param {NodeJS.ProcessEnv} [env]
+ * @param {string} [execPath]
+ * @returns {Promise<{ appImagePath?: string, appImageFingerprint?: string }>}
+ */
+async function currentAppImage(env = process.env, execPath = process.execPath) {
+  const appImagePath = currentAppImagePath(env, execPath)
+  if (!appImagePath) return {}
+  try {
+    return {
+      appImagePath,
+      appImageFingerprint: await appDirFingerprint(env.APPDIR)
+    }
+  } catch {
+    return { appImagePath }
+  }
+}
+
 // Atomic so Chrome can't read a half-written wrapper while spawning the host.
 async function writeWrapperAtomic(executablePath, content, platform) {
   const tmpPath = `${executablePath}.tmp-${process.pid}`
@@ -150,7 +199,8 @@ async function refreshNativeHostWrapperIfPresent({
   bridgeScriptPath,
   platform,
   isFlatpak,
-  appImagePath
+  appImagePath,
+  appImageFingerprint
 }) {
   try {
     await fsp.access(executablePath)
@@ -163,7 +213,8 @@ async function refreshNativeHostWrapperIfPresent({
     isFlatpak,
     electronExecPath,
     bridgeScriptPath,
-    appImagePath
+    appImagePath,
+    appImageFingerprint
   })
   await writeWrapperAtomic(executablePath, content, platform)
   return { refreshed: true }
@@ -173,6 +224,8 @@ module.exports = {
   NATIVE_HOST_PROCESS_PATTERN,
   APPIMAGE_NATIVE_HOST_ARG,
   currentAppImagePath,
+  currentAppImage,
+  appDirFingerprint,
   buildWrapperContent,
   writeWrapperAtomic,
   refreshNativeHostWrapperIfPresent,

@@ -78,7 +78,7 @@ const {
 const {
   refreshNativeHostWrapperIfPresent,
   killNativeHostProcesses,
-  currentAppImagePath
+  currentAppImage
 } = require('./nativeHostWrapper.cjs')
 const { installAppImageDesktop } = require('./installAppImageDesktop.cjs')
 const runtimeConfig = require('./runtime-config.cjs')
@@ -363,7 +363,7 @@ async function refreshNativeHostWrapper() {
       bridgeScriptPath: getNativeBridgePath(),
       platform,
       isFlatpak: isFlatpakRuntime(),
-      appImagePath: currentAppImagePath()
+      ...(await currentAppImage())
     })
     if (result.refreshed) {
       logger.info(

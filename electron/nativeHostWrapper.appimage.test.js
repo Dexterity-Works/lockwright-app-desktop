@@ -9,64 +9,50 @@ const fs = require('fs')
 const os = require('os')
 const path = require('path')
 
-const { buildWrapperContent } = require('./nativeHostWrapper.cjs')
+const {
+  appDirFingerprint,
+  buildWrapperContent
+} = require('./nativeHostWrapper.cjs')
 
-// The wrapper is written only on Linux and uses GNU stat.
+// The wrapper is written only on Linux and uses GNU stat and find.
 const describeLinux = process.platform === 'linux' ? describe : describe.skip
 
 describeLinux('AppImage wrapper', () => {
-  let dir, bin, home, appImage, wrapper, extractLog
+  let dir, bin, home, appImage, wrapper, extractLog, seenLog, fingerprint
 
-  beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-wrapper-'))
-    bin = path.join(dir, 'bin')
-    home = path.join(dir, 'home')
-    extractLog = path.join(dir, 'extract.log')
-    fs.mkdirSync(bin)
-    fs.mkdirSync(home)
-    // Only the tools the wrapper needs, so the host's own fusermount stays out.
-    for (const tool of [
-      'mkdir',
-      'stat',
-      'rm',
-      'mktemp',
-      'mv',
-      'find',
-      'chmod'
-    ]) {
-      const target = execFileSync('bash', ['-c', `command -v ${tool}`], {
-        encoding: 'utf8'
-      }).trim()
-      fs.symlinkSync(target, path.join(bin, tool))
-    }
-    // Mounted, it prints "mounted" and its arguments. --appimage-extract
-    // writes ./squashfs-root/AppRun, which prints how it was started.
-    // FAKE_EXTRACT_FAIL makes the unpack fail; FAKE_RACE_ROOT has another
-    // wrapper finish first by creating that directory mid-unpack.
-    appImage = path.join(dir, 'Lockwright.AppImage')
-    fs.writeFileSync(
-      appImage,
-      `#!/bin/bash
+  // Mounted, the fake prints "mounted" and its arguments. --appimage-extract
+  // writes ./squashfs-root (AppRun, which prints how it was started, a
+  // payload and a symlink) and logs the cache entries it saw. Like the real
+  // runtime, it exits 0 when the payload comes out short (FAKE_SHORT).
+  // FAKE_EXTRACT_FAIL makes it exit 1 after a full unpack; FAKE_RACE_ROOT has another
+  // wrapper finish first by creating that directory mid-unpack.
+  const fakeAppImage = () => `#!/bin/bash
 if [ "$1" = --appimage-extract ]; then
   echo "$PWD" >> "${extractLog}"
+  printf '%s\\n' ../* > "${seenLog}"
   echo squashfs-root/AppRun
-  [ -z "\${FAKE_EXTRACT_FAIL:-}" ] || exit 1
   if [ -n "\${FAKE_RACE_ROOT:-}" ]; then
     mkdir -p "\${FAKE_RACE_ROOT}"
     printf '#!/bin/bash\\necho winner\\n' > "\${FAKE_RACE_ROOT}/AppRun"
     chmod +x "\${FAKE_RACE_ROOT}/AppRun"
   fi
-  mkdir squashfs-root
+  mkdir -p squashfs-root/resources
   printf '#!/bin/bash\\necho "apprun=$0"\\necho "appdir=$APPDIR"\\nprintf "%%s\\\\n" "$@"\\n' > squashfs-root/AppRun
   chmod +x squashfs-root/AppRun
+  ln -s AppRun squashfs-root/link
+  if [ -n "\${FAKE_SHORT:-}" ]; then
+    printf 'short' > squashfs-root/resources/app.bin
+  else
+    printf 'the whole payload' > squashfs-root/resources/app.bin
+  fi
+  [ -z "\${FAKE_EXTRACT_FAIL:-}" ] || exit 1
   exit 0
 fi
 echo mounted
 printf "%s\\n" "$@"
-`,
-      { mode: 0o755 }
-    )
-    wrapper = path.join(dir, 'lockwright-native-host.sh')
+`
+
+  const writeWrapper = (appImageFingerprint) =>
     fs.writeFileSync(
       wrapper,
       buildWrapperContent({
@@ -75,10 +61,50 @@ printf "%s\\n" "$@"
         electronExecPath: '/tmp/.mount_LockwrDeGDe/lockwright-app-desktop.bin',
         bridgeScriptPath:
           '/tmp/.mount_LockwrDeGDe/resources/app/dist/native-messaging-bridge.bundle.cjs',
-        appImagePath: appImage
+        appImagePath: appImage,
+        appImageFingerprint
       }),
       { mode: 0o755 }
     )
+
+  beforeEach(async () => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-wrapper-'))
+    bin = path.join(dir, 'bin')
+    home = path.join(dir, 'home')
+    extractLog = path.join(dir, 'extract.log')
+    seenLog = path.join(dir, 'seen.log')
+    fs.mkdirSync(bin)
+    fs.mkdirSync(home)
+    // Only the tools the wrapper needs, so the host's own fusermount stays out.
+    const tools = [
+      'mkdir',
+      'stat',
+      'rm',
+      'mktemp',
+      'mv',
+      'find',
+      'awk',
+      'chmod'
+    ]
+    for (const tool of [...tools, 'ln']) {
+      const target = execFileSync('bash', ['-c', `command -v ${tool}`], {
+        encoding: 'utf8'
+      }).trim()
+      fs.symlinkSync(target, path.join(bin, tool))
+    }
+    appImage = path.join(dir, 'Lockwright.AppImage')
+    fs.writeFileSync(appImage, fakeAppImage(), { mode: 0o755 })
+    // The desktop fingerprints its own mount; here, a reference unpack.
+    const reference = path.join(dir, 'reference')
+    fs.mkdirSync(reference)
+    execFileSync(appImage, ['--appimage-extract'], {
+      cwd: reference,
+      env: { PATH: bin }
+    })
+    fingerprint = await appDirFingerprint(path.join(reference, 'squashfs-root'))
+    fs.rmSync(extractLog)
+    wrapper = path.join(dir, 'lockwright-native-host.sh')
+    writeWrapper(fingerprint)
   })
 
   afterEach(() => {
@@ -110,6 +136,14 @@ printf "%s\\n" "$@"
       ? fs.readFileSync(extractLog, 'utf8').trim().split('\n').length
       : 0
   const buildRoot = (output) => path.dirname(output[0].slice('apprun='.length))
+
+  it('fingerprints entries and file bytes, not symlink targets', () => {
+    // AppRun, link, resources, resources/app.bin; the two files' bytes.
+    const appRun = fs.statSync(
+      path.join(dir, 'reference', 'squashfs-root', 'AppRun')
+    ).size
+    expect(fingerprint).toBe(`4:${appRun + 'the whole payload'.length}`)
+  })
 
   it('unpacks once into a private cache and runs the host from it', () => {
     const output = run()
@@ -155,7 +189,7 @@ printf "%s\\n" "$@"
       }
     ]
   ])(
-    'unpacks an AppImage with a new %s afresh and drops the old copy',
+    'unpacks an AppImage with a new %s afresh and drops the old copy first',
     (_, update) => {
       const firstRoot = buildRoot(run())
       update()
@@ -163,12 +197,30 @@ printf "%s\\n" "$@"
       expect(secondRoot).not.toBe(firstRoot)
       expect(extracts()).toBe(2)
       expect(fs.readdirSync(cacheRoot())).toEqual([path.basename(secondRoot)])
+      // Removed before the unpack, so an update never holds two copies.
+      expect(fs.readFileSync(seenLog, 'utf8')).not.toContain(
+        path.basename(firstRoot)
+      )
     }
   )
 
-  it('fails without leaving a partial copy when the unpack fails', () => {
-    expect(() => run({ FAKE_EXTRACT_FAIL: '1' })).toThrow()
-    expect(fs.readdirSync(cacheRoot())).toEqual([])
+  it.each([
+    ['fails', { FAKE_EXTRACT_FAIL: '1' }],
+    ['comes out short', { FAKE_SHORT: '1' }]
+  ])(
+    'fails without keeping a copy when the unpack %s, and retries next start',
+    (_, env) => {
+      expect(() => run(env)).toThrow()
+      expect(fs.readdirSync(cacheRoot())).toEqual([])
+      expect(path.dirname(buildRoot(run()))).toBe(cacheRoot())
+      expect(extracts()).toBe(2)
+    }
+  )
+
+  it('keeps a short copy when the desktop could not fingerprint itself', () => {
+    writeWrapper(null)
+    const output = run({ FAKE_SHORT: '1' })
+    expect(output[2]).toBe('--lockwright-native-host')
   })
 
   it('runs the copy another wrapper finished first', () => {
@@ -200,4 +252,46 @@ printf "%s\\n" "$@"
       expect(fs.existsSync(cacheRoot())).toBe(false)
     }
   )
+})
+
+describe('currentAppImage', () => {
+  let appDir
+
+  beforeEach(() => {
+    appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lw-appdir-'))
+    fs.writeFileSync(path.join(appDir, 'lockwright-app-desktop.bin'), 'binary')
+  })
+
+  afterEach(() => {
+    fs.rmSync(appDir, { recursive: true, force: true })
+  })
+
+  const { currentAppImage } = require('./nativeHostWrapper.cjs')
+
+  it('returns the AppImage and a fingerprint of its mount', async () => {
+    expect(
+      await currentAppImage(
+        { APPIMAGE: '/home/user/Lockwright.AppImage', APPDIR: appDir },
+        path.join(appDir, 'lockwright-app-desktop.bin')
+      )
+    ).toEqual({
+      appImagePath: '/home/user/Lockwright.AppImage',
+      appImageFingerprint: '1:6'
+    })
+  })
+
+  it('returns the AppImage without a fingerprint when the mount is unreadable', async () => {
+    const execPath = path.join(appDir, 'lockwright-app-desktop.bin')
+    fs.rmSync(appDir, { recursive: true })
+    expect(
+      await currentAppImage(
+        { APPIMAGE: '/home/user/Lockwright.AppImage', APPDIR: appDir },
+        execPath
+      )
+    ).toEqual({ appImagePath: '/home/user/Lockwright.AppImage' })
+  })
+
+  it('returns nothing outside an AppImage', async () => {
+    expect(await currentAppImage({}, '/usr/bin/lockwright')).toEqual({})
+  })
 })
