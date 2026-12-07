@@ -87,19 +87,24 @@ describeLinux('AppImage wrapper', () => {
     )
   })
 
-  it('reuses the copy for the same AppImage and drops copies of older ones', () => {
+  it('reuses the copy while the AppImage is unchanged', () => {
     const [, , first] = run()
     // Stands in for the AppImage's unpacked files, which must survive.
     const kept = path.join(first.slice('tmp='.length), 'appimage_extracted_1')
     fs.mkdirSync(kept)
-    const stale = path.join(cacheRoot(), 'older-appimage')
-    fs.mkdirSync(path.join(stale, 'appimage_extracted_0'), { recursive: true })
     const [, , second] = run()
     expect(second).toBe(first)
     expect(fs.existsSync(kept)).toBe(true)
-    expect(fs.existsSync(stale)).toBe(false)
+  })
+
+  it('unpacks an updated AppImage afresh and drops the old copy', () => {
+    const [, , first] = run()
+    const updated = new Date(Date.now() + 60_000)
+    fs.utimesSync(appImage, updated, updated)
+    const [, , second] = run()
+    expect(second).not.toBe(first)
     expect(fs.readdirSync(cacheRoot())).toEqual([
-      path.basename(first.slice('tmp='.length))
+      path.basename(second.slice('tmp='.length))
     ])
   })
 
