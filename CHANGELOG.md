@@ -9,13 +9,13 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 
 ## [Unreleased]
 
-## [0.0.36] - 2026-12-07
+## [0.0.36] - 2026-12-08
 
 `288adfd4504cd669810e031f355c26502334adc7`
 
 ### Fixed
 
-- On the Linux AppImage, the browser extension in a Flatpak browser (Zen, Firefox from Flathub) could not reach the desktop app after 0.0.35 and showed "Desktop app required". The browser runs the extension's host script inside its sandbox, where the AppImage cannot mount itself. The script now has the AppImage unpack itself into a private folder in the browser's cache instead (about 450 MB, kept for the next start, removed when the AppImage changes). The first connection after an update takes a few seconds. Browsers outside a sandbox start the host as before. The script is rewritten the first time this version starts.
+- On the Linux AppImage, the browser extension in a Flatpak browser that runs the extension's host itself, such as Zen given access to your home folder, could not reach the desktop app after 0.0.35 and showed "Desktop app required". Such a browser runs the host script inside its sandbox, where the AppImage cannot mount itself. The script now unpacks the AppImage once into a private folder in the browser's cache (about 450 MB, kept for the next start, replaced when the AppImage changes) and runs the host from there. The first connection after an update takes a couple of seconds. Browsers outside a sandbox start the host as before. The script is rewritten the first time this version starts.
 
 ## [0.0.35] - 2026-12-04
 
