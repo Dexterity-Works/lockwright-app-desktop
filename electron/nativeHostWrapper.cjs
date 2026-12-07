@@ -49,15 +49,20 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
   if (platform === 'linux' && appImagePath) {
     // Paths inside the AppImage's /tmp/.mount_* die with the app, and another
     // local user can recreate them. The AppImage file is the user's own and
-    // mounts itself afresh for the host. A Flatpak browser runs this wrapper
-    // in its sandbox, which has no fusermount, so the AppImage cannot mount
-    // there and unpacks itself instead. The copy goes in the user's cache, not
-    // the shared /tmp, one directory per AppImage build (size and mtime), and
-    // older builds' copies (about 450 MB each) are removed.
+    // mounts itself afresh for the host. A sandboxed browser that runs this
+    // wrapper itself (a Flatpak browser given access to the AppImage) has no
+    // fusermount, so the AppImage cannot mount there and unpacks itself
+    // instead. The copy goes in the user's cache, not the shared /tmp, one
+    // directory per AppImage build (size and mtime), and older builds' copies
+    // (about 450 MB each) are removed. On every start the runtime unpacks
+    // again any file whose size is wrong, so a copy cut short by a full disk
+    // or a killed start repairs itself. The runtime runs the host as its child
+    // and outlives a signal meant for it, so the host exits when the browser
+    // closes its stdin (native-host/src/bridge.js).
     return `#!/bin/bash
 # Lockwright Native Messaging Host (AppImage)
 # Runs the native messaging bridge from a fresh mount of the AppImage.
-# Without fusermount (a Flatpak browser), the AppImage unpacks into a
+# Without fusermount (a sandboxed browser), the AppImage unpacks into a
 # private cache instead and keeps that copy for the next start.
 
 if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then

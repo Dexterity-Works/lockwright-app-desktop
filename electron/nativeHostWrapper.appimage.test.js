@@ -59,11 +59,22 @@ describeLinux('AppImage wrapper', () => {
     fs.rmSync(dir, { recursive: true, force: true })
   })
 
+  // Browsers start hosts with the usual umask, not the test runner's.
   const run = (env) =>
-    execFileSync(wrapper, ['chrome-extension://abc/'], {
-      encoding: 'utf8',
-      env: { PATH: bin, HOME: home, ...env }
-    })
+    execFileSync(
+      '/bin/bash',
+      [
+        '-c',
+        'umask 022; exec "$@"',
+        'bash',
+        wrapper,
+        'chrome-extension://abc/'
+      ],
+      {
+        encoding: 'utf8',
+        env: { PATH: bin, HOME: home, ...env }
+      }
+    )
       .trim()
       .split('\n')
 
