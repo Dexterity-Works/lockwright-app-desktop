@@ -56,9 +56,9 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
     // directory per AppImage build (size and mtime), and older builds' copies
     // (about 450 MB each) are removed. On every start the runtime unpacks
     // again any file whose size is wrong, so a copy cut short by a full disk
-    // or a killed start repairs itself. The runtime runs the host as its child
-    // and outlives a signal meant for it, so the host exits when the browser
-    // closes its stdin (native-host/src/bridge.js).
+    // or a killed start repairs itself. The runtime runs the host as its
+    // child, so the browser's signal ends only the runtime; the host exits
+    // when the browser closes its stdin (native-host/src/bridge.js).
     return `#!/bin/bash
 # Lockwright Native Messaging Host (AppImage)
 # Runs the native messaging bridge from a fresh mount of the AppImage.

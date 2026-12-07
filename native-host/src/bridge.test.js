@@ -177,6 +177,9 @@ describe('native messaging host IPC path', () => {
       expect(desktop.close).toHaveBeenCalled()
       expect(handler.stop).toHaveBeenCalled()
       expect(exit).toHaveBeenCalledWith(0)
+      expect(handler.stop.mock.invocationCallOrder.at(-1)).toBeLessThan(
+        exit.mock.invocationCallOrder[0]
+      )
     } finally {
       exit.mockRestore()
     }
