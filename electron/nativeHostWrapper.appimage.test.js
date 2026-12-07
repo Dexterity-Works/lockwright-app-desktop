@@ -137,6 +137,13 @@ describeLinux('AppImage wrapper', () => {
     }
   )
 
+  it('removes the unpacked copies once the AppImage is gone', () => {
+    run()
+    fs.rmSync(appImage)
+    expect(() => run()).toThrow()
+    expect(fs.existsSync(cacheRoot())).toBe(false)
+  })
+
   it.each(['fusermount', 'fusermount3'])(
     'mounts as before when %s is on PATH',
     (tool) => {
