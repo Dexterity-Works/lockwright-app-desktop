@@ -67,7 +67,8 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
 
 if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
   cache="\${XDG_CACHE_HOME:-\${HOME}/.cache}/lockwright-native-host"
-  # The AppImage is gone (uninstalled): drop the copies with it.
+  # The AppImage is missing or unreachable: drop the copies. If it comes back,
+  # the next start unpacks it again.
   build="$(stat -c %s-%Y "${appImagePath}")" || { rm -rf -- "\${cache}"; exit 1; }
   mkdir -p "\${cache}" && mkdir -p -m 700 "\${cache}/\${build}" || exit 1
   for old in "\${cache}"/*; do

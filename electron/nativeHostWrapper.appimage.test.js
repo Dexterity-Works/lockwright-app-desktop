@@ -139,9 +139,12 @@ describeLinux('AppImage wrapper', () => {
 
   it('removes the unpacked copies once the AppImage is gone', () => {
     run()
+    const neighbour = path.join(home, '.cache', 'other-app')
+    fs.writeFileSync(neighbour, '')
     fs.rmSync(appImage)
     expect(() => run()).toThrow()
     expect(fs.existsSync(cacheRoot())).toBe(false)
+    expect(fs.existsSync(neighbour)).toBe(true)
   })
 
   it.each(['fusermount', 'fusermount3'])(
