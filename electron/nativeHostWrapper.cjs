@@ -49,10 +49,33 @@ exec "\${FLATPAK_BIN}" run --command=${FLATPAK_NATIVE_HOST_COMMAND} ${FLATPAK_AP
   if (platform === 'linux' && appImagePath) {
     // Paths inside the AppImage's /tmp/.mount_* die with the app, and another
     // local user can recreate them. The AppImage file is the user's own and
-    // mounts itself afresh for the host.
+    // mounts itself afresh for the host. A sandboxed browser that runs this
+    // wrapper itself (a Flatpak browser given access to the AppImage) has no
+    // fusermount, so the AppImage cannot mount there and unpacks itself
+    // instead. The copy goes in the user's cache, not the shared /tmp, one
+    // directory per AppImage build (size and mtime), and older builds' copies
+    // (about 450 MB each) are removed. On every start the runtime unpacks
+    // again any file whose size is wrong, so a copy cut short by a full disk
+    // or a killed start repairs itself. The runtime runs the host as its
+    // child, so the browser's signal ends only the runtime; the host exits
+    // when the browser closes its stdin (native-host/src/bridge.js).
     return `#!/bin/bash
 # Lockwright Native Messaging Host (AppImage)
-# Runs the native messaging bridge from a fresh mount of the AppImage
+# Runs the native messaging bridge from a fresh mount of the AppImage.
+# Without fusermount (a sandboxed browser), the AppImage unpacks into a
+# private cache instead and keeps that copy for the next start.
+
+if ! command -v fusermount3 >/dev/null 2>&1 && ! command -v fusermount >/dev/null 2>&1; then
+  cache="\${XDG_CACHE_HOME:-\${HOME}/.cache}/lockwright-native-host"
+  # The AppImage is missing or unreachable: drop the copies. If it comes back,
+  # the next start unpacks it again.
+  build="$(stat -c %s-%Y "${appImagePath}")" || { rm -rf -- "\${cache}"; exit 1; }
+  mkdir -p "\${cache}" && mkdir -p -m 700 "\${cache}/\${build}" || exit 1
+  for old in "\${cache}"/*; do
+    [ "\${old}" = "\${cache}/\${build}" ] || rm -rf -- "\${old}"
+  done
+  export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1 TMPDIR="\${cache}/\${build}"
+fi
 
 exec "${appImagePath}" ${APPIMAGE_NATIVE_HOST_ARG}
 `

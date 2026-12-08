@@ -9,6 +9,15 @@ Starts at 0.0.17, after the Lockwright package rename. Earlier history is git.
 
 ## [Unreleased]
 
+## [0.0.36] - 2026-12-08
+
+`288adfd4504cd669810e031f355c26502334adc7`
+
+### Fixed
+
+- On the Linux AppImage, the browser extension in a Flatpak browser that runs the extension's host itself, such as Zen given access to your home folder, could not reach the desktop app after 0.0.35 and showed "Desktop app required". Such a browser runs the host script inside its sandbox, where the AppImage cannot mount itself. The script now unpacks the AppImage once into a private folder in the browser's cache (`lockwright-native-host`, about 450 MB, kept for the next start, replaced when the AppImage changes, removed once the AppImage is gone and the browser tries to connect again) and runs the host from there. The first connection after an update takes a couple of seconds. Browsers outside a sandbox start the host as before. The script is rewritten the first time this version starts.
+- The extension's host process now exits as soon as the browser closes the connection, instead of staying up to 45 seconds.
+
 ## [0.0.35] - 2026-12-04
 
 `c1b453aa9d89e7f6b22d9e23d84667647df7d404`
